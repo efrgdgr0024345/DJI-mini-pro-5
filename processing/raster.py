@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from osgeo import gdal, ogr, osr
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from .card import GRID, START, TILE, footprint, key, ledger, marker, route
 
@@ -174,7 +175,12 @@ def process(survey, root, *, terrain=None):
         folder = Path(tmp)
         _write(folder/"ortho.tif", pixels, transform)
         _write(folder/"surface.tif", dsm, transform, datum)
-        Image.fromarray(pixels).save(folder/"preview.png")
+        # The digest covers both layers. The ancillary private PNG chunk is
+        # dropped by unaware image editors when the pixel geometry changes.
+        info = PngInfo()
+        surface = np.where(mask, dsm, NODATA).astype(">f4")
+        info.add(b"baLS", b"DSM1" + surface.tobytes())
+        Image.fromarray(pixels).save(folder/"preview.png", pnginfo=info)
         (folder/"preview.pgw").write_text(
             "\n".join(map(str, (transform[1], 0, 0, transform[5], w+transform[1]/2,
                                n+transform[5]/2)))+"\n")

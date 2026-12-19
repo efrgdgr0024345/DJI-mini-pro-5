@@ -15,11 +15,17 @@
   <section hidden>
     <article>
       <div class="map">
+        <canvas id="surface" hidden aria-label="Modeled elevation in metres AHD"></canvas>
         <img id="overlay" alt="Georeferenced survey imagery">
         <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Survey boundary and exclusions"></svg>
         <b>↑ N</b>
       </div>
-      <footer><span>━ &nbsp;Survey boundary</span><label>Image opacity <input type="range" id="opacity" value="100"></label></footer>
+      <div id="products" hidden>
+        <label><input type="checkbox" id="showSurface"> Simulated surface · metres AHD</label>
+        <div id="scale" hidden><span></span><i></i><span></span></div>
+        <output id="reading"></output>
+      </div>
+      <footer><span>━ &nbsp;Survey boundary</span><label>Layer opacity <input type="range" id="opacity" value="100"></label></footer>
     </article>
     <aside>
       <small id="status"></small>

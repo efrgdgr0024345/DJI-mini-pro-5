@@ -16,3 +16,10 @@ Append dated changes with rationale, affected interfaces, evidence and any decis
 ## Synthetic integration baseline • 571cfd5
 
 Use PHP CLI for planning and a loopback BAL fixture, Python for the companion and adapters, and GDAL for synthetic rasters. The companion can drive every component locally without credentials for an external site. The synthetic archive is for preview only. Real writes remain outside this workflow. Revisit deployment after native sample review, device testing and a BAL site contract.
+
+## Integrated simulation • PR #2
+
+- Sample a transferred capture centre per occupied 6 × 6 grid cell. Match GPS, time and synthetic plan identity before rendering. This makes retries and missing cells testable without suggesting real photogrammetric accuracy.
+- Keep the modeled surface and image under one upload digest and approval using a private PNG chunk. Ordinary viewers still show imagery. Retain GeoTIFF originals locally. Revisit the format for larger datasets or an external BAL tile service.
+- Limit credentials to one ephemeral local assessor and device per assessment. The local operator can play both roles. A production trust boundary requires the real website identity and pairing model.
+- Use the loopback NodeODM REST interface directly. No external client library or imagery is bundled. Real feature matching needs an approved, overlapping, non-client dataset and a provisioned worker.

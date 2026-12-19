@@ -40,6 +40,7 @@ def check_map(page, state):
     with page.expect_popup() as popup:
         page.locator("#map").click()
     tab = popup.value
+    tab.set_viewport_size({"width": 1200, "height": 1400})
     tab.locator("#token").fill(page.locator("#token").text_content())
     tab.locator("#login").click()
     expect(tab.locator("#status")).to_have_text(state)
@@ -48,6 +49,16 @@ def check_map(page, state):
     assert overlay.evaluate("img => img.naturalWidth > 0 && img.naturalHeight > 0")
     expect(tab.locator("svg path")).to_have_count(2)
     expect(tab.locator("#title")).to_contain_text("A01 / S01")
+    tab.locator("#showSurface").check()
+    expect(overlay).to_be_hidden()
+    surface = tab.locator("#surface")
+    expect(surface).to_be_visible()
+    rect = surface.bounding_box()
+    for x, y, reading in [(60, 70, "110.00 m AHD · simulated"), (75, 210, "No surface data here")]:
+        tab.mouse.move(rect["x"] + (x+.5)*rect["width"]/288, rect["y"] + (y+.5)*rect["height"]/288)
+        expect(tab.locator("#reading")).to_have_text(reading)
+    tab.locator("#showSurface").uncheck()
+    expect(overlay).to_be_visible()
     tab.close()
 
 

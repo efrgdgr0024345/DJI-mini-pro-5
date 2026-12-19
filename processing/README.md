@@ -23,6 +23,6 @@ The tests and benchmark use temporary directories. No NodeODM service, tokens or
 
 ## Handoff for issue #1, checks 5–7
 
-Seven tests passed on Linux with Python 3.13.5, GDAL 3.10.3, NumPy 2.2.4, Pillow 11.1.0 and Requests 2.32.3. The standalone synthetic benchmark on this machine used 28 JPEGs (63,604 bytes), 0.120 s for intake and rendering, 0.041 s for repeat rendering with identical hashes, 67,720 KiB peak process RSS and 472,255 bytes on disk excluding input. The 288 × 288 raster contained 63,068 in-boundary pixels with 100% sampled grid coverage. The orthomosaic and surface GeoTIFFs occupied 169,360 and 32,013 bytes. These figures apply only to the deterministic test fixture.
+Seven tests passed on Linux with Python 3.13.5, GDAL 3.10.3, NumPy 2.2.4, Pillow 11.1.0 and Requests 2.32.3. The standalone synthetic benchmark on this machine used 28 JPEGs (63,604 bytes), 0.152 s for intake and rendering, 0.046 s for repeat rendering with identical hashes, 67,680 KiB peak process RSS and 804,047 bytes on disk excluding input. The 288 × 288 raster contained 63,068 in-boundary pixels with 100% sampled grid coverage. The orthomosaic and surface GeoTIFFs occupied 169,360 and 32,013 bytes. These figures apply only to the deterministic test fixture.
 
 All changes are under `processing/`. The public API is in `__init__.py`, card and ledger logic in `card.py`, products and validation in `raster.py`, REST calls in `nodeodm.py`, and repeatable checks in `test_processing.py` and `benchmark.py`. No third-party source or imagery is bundled.

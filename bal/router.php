@@ -69,6 +69,7 @@ function verifyPNG($file): void {
     $data = file_get_contents($file);
     if (!str_starts_with($data, "\x89PNG\r\n\x1a\n")) fail('INVALID_PNG');
     $hasData = false;
+    $hasSurface = false;
     for ($i=8; $i+12<=strlen($data); $i+=12+$size) {
         $size = unpack('N',substr($data,$i,4))[1];
         $type = substr($data,$i+4,4);
@@ -79,6 +80,11 @@ function verifyPNG($file): void {
             if ($type!=='IHDR' || $size!==13) fail('INVALID_PNG');
             [$width,$height] = array_values(unpack('N2',substr($data,$i+8,8)));
             if (!$width || !$height || $width*$height>16777216) fail('INVALID_SIZE');
+        }
+        if ($type==='baLS') {
+            if ($hasSurface || $size!==4+4*$width*$height || substr($data,$i+8,4)!=='DSM1')
+                fail('INVALID_SURFACE');
+            $hasSurface = true;
         }
         if ($type==='IDAT' && $size>0) $hasData=true;
         if ($type==='IEND' && $size===0 && $i+12===strlen($data) && $hasData) return;
