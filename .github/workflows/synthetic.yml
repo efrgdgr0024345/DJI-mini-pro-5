@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Install local simulation dependencies
@@ -26,8 +26,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: python -m unittest -v controller.test_adapter controller.test_exports desktop.test_desktop
+      - run: python -m ci.unittest_report controller.test_adapter controller.test_exports desktop.test_desktop
       - run: python -m desktop.package survey-desk.pyz
