@@ -23,7 +23,11 @@ jobs:
           echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - run: ci/check.sh
   windows-simulator:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
@@ -31,3 +35,11 @@ jobs:
           persist-credentials: false
       - run: python -m ci.unittest_report controller.test_adapter controller.test_exports desktop.test_desktop
       - run: python -m desktop.package survey-desk.pyz
+
+      - name: Check PowerShell syntax without touching devices
+        shell: powershell
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path controller/discover.ps1).Path, [ref]$null, [ref]$errors)
+          if ($errors) { throw $errors }
+      - run: python -m ci.check_package survey-desk.pyz
