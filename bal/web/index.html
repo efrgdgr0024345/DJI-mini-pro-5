@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Survey review · BAL</title>
+<link rel="stylesheet" href="style.css">
+<header><strong>BAL &nbsp; / &nbsp; Survey review</strong><span>Simulation</span></header>
+<main>
+  <form><h1>Open assessment</h1>
+    <label for="token">Local assessor token</label>
+    <input type="password" id="token" required autocomplete="off">
+    <button id="login">View survey</button>
+  </form>
+  <p role="alert" id="error"></p>
+  <section hidden>
+    <article>
+      <div class="map">
+        <img id="overlay" alt="Georeferenced survey imagery">
+        <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Survey boundary and exclusions"></svg>
+        <b>↑ N</b>
+      </div>
+      <footer><span>━ &nbsp;Survey boundary</span><label>Image opacity <input type="range" id="opacity" value="100"></label></footer>
+    </article>
+    <aside>
+      <small id="status"></small>
+      <h1 id="title"></h1>
+      <dl></dl>
+      <button id="approve" hidden>Approve and publish layer</button>
+    </aside>
+  </section>
+</main>
+<script src="app.js"></script>
+</html>
