@@ -45,9 +45,11 @@ An orthomosaic shows current imagery. A digital surface model (DSM) measures vis
 
 Check horizontal CRS, vertical datum, units, grid alignment, acquisition dates and independent checkpoints before subtraction. Record bias, RMSE, maximum error and gaps separately for terrain and surface. Agree tolerances with the assessor before field validation. Mask missing or unreliable ground, especially under canopy. Withhold derived layers when validation fails. Retain source rasters and require assessor review before use.
 
-## Delivery order
+## Parallel development
 
-See [project issues](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues) for acceptance tests. Prove the RC 2 workflow first. Processing can proceed independently on a known photo set. The final demonstration must start from a fresh assessment and finish with reviewed layers on that same assessment, including recovery from a disconnected cable and a repeated card insertion.
+On owner start, follow [AGENTS.md](AGENTS.md). One Codex supervisor establishes a shared survey contract and then assigns five workers in parallel. Track [progress](PROGRESS.md), [decisions](DECISIONS.md) and [acceptance checks](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues/1). Start with simulated devices and synthetic fixtures. Native RC 2 evidence is required for compatibility claims.
+
+The final demonstration must start from a fresh assessment and finish with reviewed layers on that same assessment, including recovery from a disconnected cable and a repeated card insertion.
 
 ## Research starting points
 
