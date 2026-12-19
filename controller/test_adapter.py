@@ -96,7 +96,7 @@ class TransferTests(unittest.TestCase):
         check = adapter._check
 
         def corrupt(path, digest):
-            if path == slot and digest == self.part["sha256"]:
+            if path.samefile(slot) and digest == self.part["sha256"]:
                 path.write_bytes(b"corrupt")
             check(path, digest)
 
