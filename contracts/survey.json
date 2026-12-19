@@ -1,0 +1,13 @@
+{
+  "version": 1, "assessment_id": "A01", "survey_id": "S01", "revision": 2,
+  "part_id": "P01", "state": "planned", "synthetic": true,
+  "crs": "EPSG:4326", "units": "m",
+  "geometry": {"type":"Polygon","coordinates":[
+    [[147,-35],[147.003,-35],[147.003,-34.999],[147.002,-34.999],[147.002,-34.997],[147,-34.997],[147,-35]],
+    [[147.0006,-34.9994],[147.0006,-34.999],[147.001,-34.999],[147.001,-34.9994],[147.0006,-34.9994]]
+  ]},
+  "takeoff": [147.0002,-34.9998,100], "vertical_datum": "AHD",
+  "altitude_reference": "relative_to_takeoff", "altitude_m": 60,
+  "capture": {"front_overlap": 0.8, "side_overlap": 0.7, "interval_s": 2},
+  "terrain": null, "artifacts": []
+}
