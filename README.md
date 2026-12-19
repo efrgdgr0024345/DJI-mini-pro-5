@@ -2,6 +2,12 @@
 
 **Planning stage.** Confirmed kit is a DJI Mini 5 Pro and DJI RC 2 with built-in screen. Firmware, DJI Fly version, USB access and camera behaviour remain untested. No flight-ready files are provided.
 
+## Where the height data comes from
+
+The [DJI Mini 5 Pro](https://www.dji.com/mini-5-pro/specs) has forward-facing LiDAR for [obstacle sensing](https://repair.dji.com/help/content?customId=01700011759&lang=en&paperDocType=ARTICLE&re=US&spaceId=17). This workflow uses overlapping geotagged camera photos for photogrammetry. It expects no survey LiDAR data from the aircraft.
+
+Any LiDAR-derived bare-earth terrain comes from an independent source such as ELVIS. Where reliable ground elevations are unavailable, show imagery and validated surface elevations only. Mark height above ground and terrain slope as unknown in those areas.
+
 ## What success looks like
 
 From a Bushfire Attack Level (BAL) assessment, select **Prepare survey**. Preview the proposed coverage, connect the RC 2 and transfer the reviewed mission. The pilot checks the route in DJI Fly, controls launch and supervises the flight. Insert the aircraft card into the laptop. The correct assessment receives a current aerial overlay, surface elevations and, where justified, heights above ground. Only exceptions should require manual file handling.
