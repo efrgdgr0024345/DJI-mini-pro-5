@@ -12,3 +12,7 @@
 | Process locally by default and require review before publication. | Protect client imagery and prevent unreliable assessment layers. | Benchmarks or assessor requirements justify a change. |
 
 Append dated changes with rationale, affected interfaces, evidence and any decision superseded. Keep previous entries for review.
+
+## Synthetic integration baseline • 571cfd5
+
+Use PHP CLI for planning and a loopback BAL fixture, Python for the companion and adapters, and GDAL for synthetic rasters. The companion can drive every component locally without credentials for an external site. The synthetic archive is for preview only. Real writes remain outside this workflow. Revisit deployment after native sample review, device testing and a BAL site contract.
