@@ -1,0 +1,33 @@
+name: Synthetic survey
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  survey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install local simulation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-zip php-xml python3-gdal python3-numpy python3-pil python3-requests
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/python" -m pip install playwright
+          echo "$RUNNER_TEMP/browser/bin" >> "$GITHUB_PATH"
+          echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - run: ci/check.sh
+  windows-simulator:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest -v controller.test_adapter controller.test_exports desktop.test_desktop
+      - run: python -m desktop.package survey-desk.pyz
