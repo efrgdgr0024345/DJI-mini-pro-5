@@ -1,6 +1,37 @@
 # DJI Mini 5 Pro • BAL survey automation
 
-**Planning stage.** Confirmed kit is a DJI Mini 5 Pro and DJI RC 2 with built-in screen. Firmware, DJI Fly version, USB access and camera behaviour remain untested. No flight-ready files are provided.
+**Local synthetic application.** Survey desk generates preview passes, simulates transfer and card insertion, builds local GDAL products and sends a resumable review bundle to a PHP test site. A local assessor can inspect the imagery and modeled surface before approving the layer. No generated file is flight-ready. Never copy a preview to a controller.
+
+[Progress and evidence](PROGRESS.md) · [Acceptance issue](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues/1) · [Design decisions](DECISIONS.md)
+
+[Planned passes](docs/Survey-plan.png) · [Imagery review](docs/Survey-review.png) · [Surface inspection](docs/BAL-map.png)
+
+## Run the integrated application
+
+Use a trusted single-user machine. This workflow needs Python 3.11+, GDAL Python bindings, NumPy, Pillow, Requests and PHP CLI with ZIP and XML support. On Debian 13, install the packages below once. The prepared cloud computer already has them, including a user-local PHP runtime detected by the launcher.
+
+```sh
+sudo apt-get install php-cli php-zip php-xml python3-gdal python3-numpy python3-pil python3-requests
+./run-local.sh --root ../survey-session
+```
+
+From the project root, the launcher opens a browser and starts two loopback-only servers. Use a dedicated private workspace for one running instance. Restart with the same command to resume, or omit `--root` for a disposable run. Stop with Ctrl+C. The default request is [survey.json](contracts/survey.json). Supply `--survey PATH` on the first run with a fresh workspace for a different **synthetic** v1 request. Keep the session directory in place because its manifest references absolute paths.
+
+1. Select **Generate plan**. Inspect the route, exclusion, gaps and estimates under Mission parts.
+2. Try **Simulate USB disconnect** and reconnect. Insert the synthetic card twice. The fixture samples 28 grid cells from 342 planned captures. On repeat insertion the imported count should remain 28.
+3. Build the preview, simulate an interrupted upload and resume. Open the BAL map with the temporary local assessor code shown in Survey desk. Toggle the modeled surface and inspect the masked exclusion. Without validated terrain, ground-relative height and slope are withheld.
+4. Approve only after review. An approval publishes one local layer for this assessment and revision. Refresh the companion if approval happened in the separate map tab. Start another assessment to repeat.
+
+The [portable desktop demo](desktop/README.md) runs with `python -m desktop --demo` and uses only Python's standard library. It substitutes UI fixtures for PHP, GDAL and the BAL site. For the integrated workflow on another platform use `python -m desktop` with the dependencies above and PHP on PATH or set `PHP_BIN` to the executable.
+
+## Verify and develop
+
+From the repository root on Linux, run `/usr/bin/python3 -m unittest -v tests.test_workflow` with PHP on PATH. For the entire suite install Python Playwright for `python3`, install Chromium and run `ci/check.sh`. In the prepared cloud environment use `PATH=/workspace/php/bin:$PATH ci/check.sh`. Set `WORKER_PYTHON` to the interpreter with GDAL and `CHROMIUM` to the browser executable if needed. See [CI](.github/workflows/synthetic.yml) for platform jobs.
+
+- [Contract and fixture](contracts/README.md) · [Flight planner](planner/README.md) · [Controller simulator and read-only discovery](controller/README.md)
+- [Card processing and terrain](processing/README.md) · [BAL review site](bal/README.md) · [Desktop and packaging](desktop/README.md)
+
+The implementation uses generated test imagery. The worker creates local GeoTIFFs and a review preview. Publication requires assessor approval. The optional NodeODM client has a loopback test double. Real photo reconstruction, production site integration and physical acceptance are separate. Do not expose the fixture, upload client data or use it for operational assessment.
 
 ## Where the height data comes from
 
@@ -12,7 +43,7 @@ Any LiDAR-derived bare-earth terrain comes from an independent source such as EL
 
 From a Bushfire Attack Level (BAL) assessment, select **Prepare survey**. Preview the proposed coverage, connect the RC 2 and transfer the reviewed mission. The pilot checks the route in DJI Fly, controls launch and supervises the flight. Insert the aircraft card into the laptop. The correct assessment receives a current aerial overlay, surface elevations and, where justified, heights above ground. Only exceptions should require manual file handling.
 
-## First experiment
+## First physical experiment
 
 1. Record aircraft and RC 2 firmware, DJI Fly build, Windows architecture and camera mode. Create a disposable DJI Fly mission with a photo action. Keep the original privately.
 2. Connect by USB data cable. Test read-only MTP discovery and export. Inspect the KMZ archive, waypoint ordering, altitude reference, camera actions and identifiers. Check whether the controller exposes the same files after reconnecting.
@@ -47,7 +78,7 @@ Check horizontal CRS, vertical datum, units, grid alignment, acquisition dates a
 
 ## Parallel development
 
-On owner start, follow [AGENTS.md](AGENTS.md). One Codex supervisor establishes a shared survey contract and then assigns five workers in parallel. Track [progress](PROGRESS.md), [decisions](DECISIONS.md) and [acceptance checks](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues/1). Start with simulated devices and synthetic fixtures. Native RC 2 evidence is required for compatibility claims.
+Follow [AGENTS.md](AGENTS.md). Five workstreams share the v1 survey contract under supervisor review. Track [progress](PROGRESS.md), [decisions](DECISIONS.md) and [acceptance checks](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues/1). Start with simulated devices and synthetic fixtures. Native RC 2 evidence is required for compatibility claims.
 
 The final demonstration must start from a fresh assessment and finish with reviewed layers on that same assessment, including recovery from a disconnected cable and a repeated card insertion.
 

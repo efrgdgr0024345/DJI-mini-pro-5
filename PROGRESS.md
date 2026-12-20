@@ -1,22 +1,37 @@
 # Development status
 
-**Ready for owner start.** Planning only. No agents launched, software tested or hardware verified.
+**Integrated synthetic workflow passed.** Five parallel components share the [v1 contract](contracts/README.md). [PR #2](https://github.com/efrgdgr0024345/DJI-mini-pro-5/pull/2) contains the implementation. [Linux, Windows and Windows 11 Arm checks](https://github.com/efrgdgr0024345/DJI-mini-pro-5/actions/runs/50511055376) passed at 04f6e36. Native controller and field checks remain open.
 
 [Acceptance checklist](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues/1) · [Agent assignments](AGENTS.md) · [Decision log](DECISIONS.md)
 
 | Owner | Issue #1 checks | Status | Next evidence |
 | --- | --- | --- | --- |
-| Supervisor | 9 and integration | Pending | Shared schema, fixtures and baseline commit |
-| Flight planning | 2, 3 | Pending | Coverage report and archive comparison |
-| Controller | 1, 4 | Pending | Simulated recovery test and separate RC 2 read-only report |
-| Photogrammetry | 5–7 | Pending | Repeatable ingest and known-height test |
-| BAL integration | 8 | Pending | Auth, retry and layer isolation tests |
-| Desktop | 4, 5, 8, 9 | Pending | Windows build and simulated end-to-end run |
+| Supervisor | 9 and integration | Recovery and CI passed | Pilot-supervised survey and field report |
+| Flight planning | 2, 3 | Synthetic checks passed | Native archive comparison and calibration |
+| Controller | 1, 4 | Simulator passed | RC 2 read-only report |
+| Photogrammetry | 5–7 | Synthetic grid and heights passed | Live reconstruction and independent field measurements |
+| BAL integration | 8 | Local API and map passed | Confirm production site interfaces |
+| Desktop | 4, 5, 8, 9 | Browser and Windows simulator passed | Native device events, signed distribution and target laptop benchmark |
 
 ## Physical checks outstanding
 
-Record firmware and DJI Fly versions, USB access, native KMZ behaviour, Windows ARM64 compatibility and pilot-supervised field accuracy. None prevents starting the simulated workflow.
+Record firmware and DJI Fly versions, USB access, native KMZ behaviour, Windows ARM64 compatibility and pilot-supervised field accuracy. Start with two read-only exports of the same disposable mission across a reconnect. Follow the [controller instructions](controller/README.md) and keep native archives private. No real writes are implemented. Agree field tolerances with the assessor before collecting validation data.
 
 ## Evidence log
 
 Append date, owner, commit or PR, test command, environment, result, limitations and next action. Label evidence as simulated, software-tested, hardware-verified or field-verified. Keep failed checks visible until a linked retest resolves them.
+
+- 2026-12-19 · Supervisor · 571cfd5 · Synthetic contract baseline. Reviewed issue #1 and assigned all five component owners. GDAL 3.10.3 in-memory mask check returned 10 m and unknown. No field or controller evidence. Next run the integrated recovery scenarios.
+
+- 2026-12-19 · Planner · 2de8572 · `php planner/test.php` passed four groups. The irregular fixture produced 342 capture centres and no misses in 2,812 samples. Synthetic WPML comparison only. Camera, transit routes and firmware behaviour remain unverified.
+- 2026-12-19 · Controller · 7442fe0 · `python3 -m unittest controller.test_adapter controller.test_exports` passed 12 tests. Verified simulated backup, reconnect, rollback, read-back and digest checks. Next compare two private exports across a physical reconnect.
+
+- 2026-12-19 · Processing · b50a9e1 · Seven tests passed with `/usr/bin/python3 -m unittest processing.test_processing`. Synthetic 28-photo benchmark took 0.120 s for intake and rendering, 0.041 s for a repeat with identical hashes and 67,720 KiB peak RSS. [Benchmark scope](processing/README.md) excludes live NodeODM and camera data.
+- 2026-12-19 · BAL · ec881ea · Five tests passed with `BAL_BROWSER_TEST=1 python3 -m unittest bal.test_site`. Chromium displayed the boundary and exclusion, and assessor approval exposed one layer. Local credentials only.
+- 2026-12-19 · Supervisor · PR #2 · `/usr/bin/python3 -m unittest tests.test_workflow` passed three integration tests on Debian 13. Verified normal and two-part recovery runs, obsolete revision denial, corrupt archive rejection, restarts, repeated import, interrupted upload, isolation, approval and custom synthetic input. Review screenshot showed a stacked route and image. The fix and browser regression are recorded below.
+
+- 2026-12-19 · Desktop · 716cd55 · `python3 -m desktop.browser_test --integrated` verified track and imagery visibility, browser recovery, matching assessment IDs and the exclusion ring before and after approval. The SVG stacking regression is fixed. Standalone package workflow also passed.
+- 2026-12-19 · CI · [Initial Windows failure](https://github.com/efrgdgr0024345/DJI-mini-pro-5/actions/runs/50510617083) · The rollback test compared path spellings, so the simulated corruption did not trigger. [Retest at 2205b0d](https://github.com/efrgdgr0024345/DJI-mini-pro-5/actions/runs/50510802809) passed with a file identity check.
+- 2026-12-19 · BAL and processing · 73dba91 · The first local pointer check missed the map after browser scrolling. With the map in the test viewport, Chromium verified 110.00 m AHD at the modeled object and no reading inside the exclusion. The integrated bundle now includes the modeled surface. Updated [benchmark](processing/README.md) measured 804,047 bytes in local storage.
+- 2026-12-19 · Supervisor · 04f6e36 · `ci/check.sh` passed on Debian and Ubuntu. Four PHP groups, 32 Python tests and two additional Chromium workflows ran. The Windows and Windows 11 Arm jobs each repeated 17 controller and companion tests, parsed the discovery script and exercised the packaged UI simulator over loopback. These are hosted software checks. The integrated PHP/GDAL stack ran on Linux.
+- 2026-12-19 · Supervisor · 04f6e36 · `./run-local.sh --root ../scratch/smoke-session --no-browser` with simulated events confirmed 28 distinct imports and 28 duplicates after reinsertion, verified transfer after disconnect, resumed upload from 235,021 to 470,043 bytes and explicit local approval. [Plan](docs/Survey-plan.png) · [Review](docs/Survey-review.png) · [Elevation](docs/BAL-map.png).

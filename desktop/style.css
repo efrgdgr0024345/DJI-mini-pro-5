@@ -1,0 +1,70 @@
+:root { font: 16px/1.5 "Segoe UI", system-ui, sans-serif; color:#192f30; background:#f3f5f1; --pine:#135b49; --border:#d7dfd7; --muted:#526664; }
+* { box-sizing:border-box }
+body, h1, h2, p, ol { margin:0; padding:0 }
+[hidden] { display:none !important }
+.wrap { max-width:1220px; padding:0 36px; margin:auto }
+header { background:#152f30; color:white }
+.bar, .heading, .legend, #steps, .maphead, #counts { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.bar { height:70px; justify-content:start }
+.bar b { font-size:21px; letter-spacing:-.04em }
+.tag { font-size:13px; padding:3px 11px; border-radius:20px; color:#defacb; background:#284c40 }
+#diagnostics { margin-left:auto; color:white; background:transparent; border-color:#58716e }
+#diagnostics:hover { background:#31504b }
+.heading { margin:34px 0 22px; align-items:end }
+h1 { font-size:38px; line-height:1.2; letter-spacing:-.045em }
+h2 { font-size:20px; letter-spacing:-.03em }
+small { text-transform:uppercase; color:var(--muted); letter-spacing:.12em; font-size:11px; font-weight:700 }
+.metadata, p, .legend, li, details { color:var(--muted); font-size:14px }
+#steps { margin-bottom:24px; list-style:none; counter-reset:steps }
+#steps li { display:flex; align-items:center; gap:8px; font-weight:600; white-space:nowrap; counter-increment:steps }
+#steps li::before { content:counter(steps); display:grid; place-items:center; width:26px; height:26px; border-radius:100%; border:1px solid #a6b3af }
+#steps li.done::before { content:'✓'; color:#235a42; background:#cfebc5; border-color:#cfebc5 }
+#steps li[aria-current] { color:var(--pine) }
+#steps li[aria-current]::before { color:white; background:var(--pine); border-color:var(--pine) }
+.layout { display:grid; grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr); gap:20px }
+section, dialog { border-radius:16px; background:white; border:1px solid var(--border); overflow:hidden }
+.map { display:flex; flex-direction:column }
+.maphead, .legend { padding:15px 22px }
+.legend { font-size:12px; flex-wrap:wrap }
+.drawing { display:grid; flex:1; place-items:center; min-height:300px; background-color:#e6ede5; background-image:linear-gradient(#d7e2d9 1px,transparent 1px),linear-gradient(90deg,#d7e2d9 1px,transparent 1px); background-size:28px 28px }
+.drawing > * { width:100%; height:auto; max-height:480px; object-fit:contain }
+#parts { margin-bottom:10px }
+.side { display:grid; align-content:start; gap:16px }
+.task, .instruments, .log, dialog { padding:23px }
+.task h2 { font-size:25px; margin:5px 0 8px }
+button { background:white; color:#23423f; padding:9px 14px; font-size:14px; line-height:1.35; font-family:inherit; font-weight:600; border:1px solid #bdcbc6; border-radius:8px; cursor:pointer }
+button:hover { background:#ecf4ed }
+button:disabled { opacity:.55; cursor:wait }
+#next, #event { display:block; width:100% }
+#next { background:var(--pine); font-size:16px; padding:13px; margin-top:20px; color:white; border:none }
+#next:hover { background:#0c4839 }
+#event { margin-top:10px }
+#message:not(:empty), #confirm, #login, #error { display:block; margin-top:12px; font-size:14px }
+#error { color:#883107; background:#fff2df; border-radius:6px; padding:10px }
+a { color:var(--pine); font-weight:600 }
+summary { cursor:pointer }
+code { overflow-wrap:anywhere }
+#counts { margin:12px 0 15px; font-size:12px; color:var(--muted) }
+#counts b { display:block; color:#192f30; font-size:22px }
+.instruments p { font-size:13px }
+.log { margin:20px 0 45px }
+#activity { max-height:200px; overflow:auto; list-style:none }
+#activity li { margin-top:10px; padding-top:10px; border-top:1px solid var(--border); display:flex; gap:18px }
+#activity b { margin-left:auto; color:var(--pine) }
+dialog { width:min(92%,560px); color:inherit }
+dialog::backdrop { background:#132e3080 }
+pre { font-size:12px; overflow:auto; max-height:44vh; background:#f2f6f2; padding:12px }
+@media(max-width:850px) {
+  .layout { grid-template-columns:1fr }
+  #steps { display:grid; grid-template-columns:repeat(3,1fr) }
+  .wrap { padding:0 16px }
+  .heading { margin:22px 0; display:block }
+  .bar { gap:7px }
+  .bar b { font-size:16px }
+  .tag { font-size:11px; padding:2px 7px }
+  .bar button { padding:7px; font-size:12px }
+  #steps li { font-size:12px; gap:5px }
+  .drawing { min-height:0 }
+  .legend, .maphead { padding:12px }
+}
+@media(max-width:395px) { .bar svg { display:none } #steps { grid-template-columns:repeat(2,1fr) } }

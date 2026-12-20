@@ -1,0 +1,6 @@
+{
+  "obsolete_revision": 1, "obsolete_error": "STALE_REVISION",
+  "missing_terrain": {"height_agl": null, "slope": null},
+  "approved_result_count": 1, "before_approval_count": 0,
+  "artifact_example": {"name":"sample.txt","bytes":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
+}

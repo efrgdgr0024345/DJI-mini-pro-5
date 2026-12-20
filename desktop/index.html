@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Survey desk · BAL</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><path fill="#bbec9b" d="M2 25 15 3h6L8 25zm9 0L23 5l3 5-9 15zm9 0 8-13 6 13zm-18 3h32v4H2z"/></svg>
+    <b>Survey desk</b><span class="tag" id="mode">Simulation</span>
+    <button id="diagnostics">Diagnostics</button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <div><small>BAL assessment</small><h1 id="assessment">Connecting…</h1></div>
+    <div class="metadata" id="metadata"></div>
+  </div>
+  <ol id="steps" aria-label="Survey progress"></ol>
+  <div class="layout">
+    <section class="map">
+      <div class="maphead">
+        <h2 id="maptitle">Survey boundary</h2>
+        <button id="toggle" hidden>Show track</button>
+      </div>
+      <div class="drawing">
+        <svg id="plot" role="img" aria-label="Survey boundary, tracks and coverage" viewBox="0 0 600 370"></svg>
+        <svg id="layer" role="img" aria-label="Synthetic assessment layer for review" viewBox="0 0 600 370" hidden></svg>
+      </div>
+      <div class="legend"><span id="legend"></span><span>Simulation only · Never fly</span></div>
+    </section>
+    <div class="side">
+      <section class="task">
+        <small id="counter">Current step</small>
+        <h2 id="title">Loading survey</h2>
+        <p id="description"></p>
+        <div id="error" role="alert" hidden></div>
+        <p id="message" role="status"></p>
+        <div id="login" hidden><a id="map" target="_blank" rel="noopener noreferrer">Open BAL map</a>
+          <details><summary>Local assessor code</summary><code id="token"></code></details>
+        </div>
+        <label id="confirm" hidden><input type="checkbox" id="approved"> I reviewed this synthetic layer and approve local publication.</label>
+        <button class="primary" id="next" disabled>Waiting…</button>
+        <button id="event" hidden></button>
+      </section>
+      <section class="instruments">
+        <small>Survey data</small>
+        <div id="counts"></div>
+        <details id="parts" hidden><summary>Mission parts</summary><div id="partlist"></div></details>
+        <p>Ground height and slope unknown. Independent terrain data is unavailable.</p>
+      </section>
+    </div>
+  </div>
+  <section class="log">
+    <h2>Activity <small>UTC</small></h2>
+    <ol id="activity" aria-live="polite"></ol>
+  </section>
+</main>
+<dialog>
+  <h2>Local diagnostics</h2>
+  <p>Runtime information, device counts and recent events only. No credentials, imagery or coordinates.</p>
+  <pre id="report"></pre>
+  <button id="save">Save JSON</button>
+  <button id="close">Close</button>
+</dialog>
+</body>
+</html>
