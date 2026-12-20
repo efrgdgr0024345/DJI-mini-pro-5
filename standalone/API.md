@@ -1,0 +1,98 @@
+# Standalone survey HTTP API v1
+
+The PHP site is independent of BAL. Another application can use the same HTTP interface as the [local worker](WORKER.md). Use synthetic surveys only. KMZ files contain planning previews and are unsuitable for flight. A published PNG is an approved simulation, with no claim of ground accuracy.
+
+## Authenticate
+
+Use the site's HTTPS `loader.php` URL. Loopback HTTP is suitable for local development. Keep a private cookie jar for the interaction. Every call has `?api=v1&action=ACTION` in the query. Every POST uses JSON with `Content-Type: application/json` and `X-CSRF-Token` set to the current token.
+
+1. GET `session` and retain the cookie and returned `csrf` string.
+2. POST `login` with the PIN as a string under `pin`. Send the token from step 1. Confirm that `authenticated` is true. Use the updated cookie and returned `csrf` for subsequent requests.
+3. POST `logout` with an empty JSON object when finished. Keep the PIN, cookies and tokens out of URLs, logs and project records. After session expiry, sign in again before retrying. Use an interactive prompt or a secure host binding.
+
+An optional integration PIN can be set in the owner dashboard. Once set it replaces the owner PIN for API sign-in and invalidates previous sessions. All callers signed into that site can see the active project list. Separate project IDs distinguish files and revisions. They do not provide per-client permissions. Keep separate installations for separate trust domains. Interactive browser sessions provide review and approval. Programmatic logins can submit results and retrieve published imagery.
+
+## Operations
+
+For an existing project, append `&id=PROJECT_ID` to the URL. The ID is the opaque 64-character lowercase hexadecimal string returned on creation. No ID is needed for list or create.
+
+| Method | Action | Input and response |
+| --- | --- | --- |
+| GET | list | Returns `projects`, an array of summaries for the latest revisions |
+| POST | create | Supply a name and options or a full synthetic survey. Returns a project |
+| GET | load | Returns the project, including plan, metadata and state |
+| GET | download | Append `&part=P01` or another part ID from the plan. Returns raw KMZ bytes |
+| POST | upload | Supply a base64 PNG, digest and metadata. Returns the project in review |
+| GET | image | Browser review only. Returns the raw PNG |
+| POST | approve | Browser only. Supply the reviewed `sha256` string. Returns the published project |
+| GET | published | Returns raw PNG bytes once approved. A pending project returns HTTP 403 |
+
+A summary contains `id`, `name`, `assessment_id`, `survey_id`, `revision`, `created_at` (UTC) and `state`. A full project adds the original `survey`, a `plan` with GeoJSON `preview`, sampled `coverage` and `parts`, plus `result` and, after approval, `approved_at`. Each part has a `part_id`, archive `name`, `bytes`, `sha256`, `waypoint_count` and `estimated_seconds`. Check downloaded bytes against both size and SHA-256. The site tracks planned → review → published. Device and processing progress remain local to the worker.
+
+### Create and retry
+
+A short request starts from the synthetic example polygon, takeoff and camera settings. Omitted options retain defaults.
+
+```json
+{
+  "name": "Synthetic hillside",
+  "request_id": "example-001",
+  "altitude_m": 60,
+  "max_waypoints": 200,
+  "battery_s": 1800,
+  "interval_s": 2,
+  "front_overlap": 0.8,
+  "side_overlap": 0.7
+}
+```
+
+Use 1–64 letters, digits, underscores or hyphens for `request_id`. Reuse it and the same parameters after a timeout. Omitting it creates a fresh identity on every request. A top-level `geometry` may replace the GeoJSON Polygon while keeping the example takeoff.
+
+To retain the caller's own assessment, survey and revision, send only `name` and `survey`. The latter must be the complete [v1 synthetic request](../contracts/survey.json), starting with P01, planned state and no artifacts. The create request limit is 128 KiB. Matching retries return the current project. Changed input under the same identity and revision returns HTTP 409. Increment the revision for a replacement. Only the latest revision of each assessment and survey is active. Previous IDs become stale even for downloads. Old files remain in private storage.
+
+### Submit a preview and check approval
+
+POST to `loader.php?api=v1&action=upload&id=PROJECT_ID`. Substitute actual base64 bytes and their lowercase SHA-256 in the following shape.
+
+```json
+{
+  "png": "<standard base64 without a data URI prefix>",
+  "sha256": "<64 hexadecimal digits over the original PNG>",
+  "metadata": {
+    "crs": "EPSG:4326",
+    "bounds": [147, -35, 147.003, -34.997],
+    "source": "Synthetic geotagged imagery",
+    "units": "RGB",
+    "acquired_at": "2026-01-01T00:00:00Z",
+    "uncertainty": "Uncalibrated simulation"
+  }
+}
+```
+
+Use a north-up exact crop. Bounds are west, south, east and north in degrees. The server checks coordinates against the survey extent, PNG framing, chunk CRCs and file digest. It cannot validate the actual location of the depicted features. The limit is 4 MiB decoded, 4096 pixels on either axis and 6,000,000 bytes for the JSON body. The result contains `bytes`, `sha256` and `metadata`. Repeat the same whole upload after interruption. An identical retry preserves the current state, including approval. Replacing content or metadata requires a new revision.
+
+An assessor reviews the image and approves its digest through the site. Poll `load` sparingly and request `published` once the state is published. Verify the published PNG against the result digest before display. Retain provenance and withhold terrain-dependent measurements where ground elevations are unknown.
+
+### Errors and validation
+
+API failures include a machine-readable `code` and human-readable `message`. Resolve stale revisions, changed content, digest failures and invalid input before continuing. For a transient server failure, inspect the project before repeating a write. Keep a stable request ID for creation retries.
+
+Run `python3 -m unittest standalone.test_api -v` from the source root with PHP and ZipArchive available. Set `PHP_BIN` if PHP is outside PATH. The tests exercise the private API module with a temporary authorized session, independently of loader authentication.
+
+## Use from BAL or another PHP site
+
+Copy `standalone/SurveyClient.php` from the worker ZIP into your server-side application. Set an API PIN in the owner dashboard before connecting external services. Read it from protected configuration. Choose the HTTPS URL in trusted server configuration. Do not accept it from a web form. This example uses PHP 8.1+ with cURL.
+
+```php
+require_once __DIR__.'/SurveyClient.php';
+$client = new SurveyDesk\SurveyClient($configuredSurveyUrl, $privateIntegrationPin);
+try {
+    $project = $client->create('Training site', ['request_id'=>'bal-training-01']);
+    $surveyProjectId = $project['id'];  // Persist this against the authorised assessment.
+    $previewKmz = $client->download($surveyProjectId, 'P01');
+} finally {
+    $client->logout();
+}
+```
+
+For an existing boundary use `$client->create($name, ['survey'=>$survey])` with the complete v1 request. Keep the application-specific assessment and revision mapping on your server. When polling with a new session, first enforce the calling user's access to the associated assessment, then verify the returned identity and revision before using `$client->published($surveyProjectId)`. That call returns verified PNG bytes after approval. Do not put a PIN into frontend JavaScript.

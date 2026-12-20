@@ -1,0 +1,121 @@
+"""HTTP tests for the private PHP module in an isolated, pre-authorized test session."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+import unittest
+from urllib.error import URLError
+import zlib
+
+from standalone.worker import Client, APIError
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def fixture():
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)) +
+            chunk(b"baLS", b"x" * 470043) + chunk(b"IDAT", zlib.compress(b"\0\x11\x22\x33")) +
+            chunk(b"IEND", b""))
+
+
+class ApiTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        directory = Path(tmp.name)
+        public = directory / "public"
+        public.mkdir()
+        # Stand in for the loader only in this temporary document root.
+        (public / "loader.php").write_text("""<?php
+if (!hash_equals(getenv('TEST_BROWSER'), $_SERVER['HTTP_COOKIE'] ?? '')) {
+    http_response_code(401);
+    exit;
+}
+define('STANDALONE_AUTHORIZED', true);
+$dataDir = dirname(__DIR__);
+require getenv('TEST_MODULE');
+""")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            host = "127.0.0.1:" + str(sock.getsockname()[1])
+        cookie = "browser=" + secrets.token_hex(16)
+        server = subprocess.Popen([os.getenv("PHP_BIN","php"), "-S", host, "-t", str(public)],
+                                  env=dict(os.environ, TEST_BROWSER=cookie,
+                                           TEST_MODULE=str(ROOT / "standalone/api.php")),
+                                  stderr=subprocess.DEVNULL)
+        self.addCleanup(server.wait, 3)
+        self.addCleanup(server.terminate)
+        self.client = Client("http://" + host + "/loader.php")
+        self.client.http.addheaders = [("Cookie", cookie)]
+        self.client.csrf = secrets.token_hex(16)
+        for _ in range(100):
+            try:
+                self.assertEqual(self.client.list(), [])
+                break
+            except URLError:
+                time.sleep(.03)
+        else:
+            self.fail("PHP did not start")
+
+    def denied(self, code, func, *args, **kwargs):
+        with self.assertRaises(APIError) as err:
+            func(*args, **kwargs)
+        self.assertEqual(err.exception.code, code)
+
+    def test_plan(self):
+        api = self.client
+        self.denied("INVALID_PLAN", api.create, "Low", altitude_m=5)
+        project = api.create("Example", request_id="123", max_waypoints=200)
+        self.assertEqual(project, api.create("Example", max_waypoints=200, request_id="123"))
+        self.denied("REVISION_CONFLICT", api.create, "Other", request_id="123")
+        self.assertFalse(project["plan"]["flight_ready"])
+        self.assertEqual(len(project["plan"]["parts"]), 2)
+        for part in project["plan"]["parts"]:
+            self.assertNotIn("path", part)
+            data = api.download(project["id"], part["part_id"])
+            self.assertEqual(hashlib.sha256(data).hexdigest(), part["sha256"])
+        self.denied("UNKNOWN_PART", api.download, project["id"], "../project.json")
+        self.denied("INVALID_PROJECT_ID", api.load, "../../")
+
+    def test_revision(self):
+        api = self.client
+        survey = json.loads((ROOT / "contracts/survey.json").read_text())
+        first = api.create("Custom", survey=survey)
+        self.assertEqual(api.create("Custom", survey=survey), first)
+        self.denied("INVALID_SURVEY", api.create, "Other", survey=dict(survey, synthetic=False))
+        current = api.create("Update", survey=dict(survey, revision=3))
+        self.denied("STALE_REVISION", api.load, first["id"])
+        self.denied("STALE_REVISION", api.create, "Custom", survey=survey)
+        self.assertEqual([p["id"] for p in api.list()], [current["id"]])
+
+    def test_publication(self):
+        api = self.client
+        project = api.create("Canvas")["id"]
+        other = api.create("Second")["id"]
+        image = fixture()
+        metadata = dict(bounds=[147, -35, 147.003, -34.997], crs="EPSG:4326", source="Synthetic",
+                        units="RGB", uncertainty="Unknown", acquired_at="2026-12-20T00:00:00Z")
+        self.denied("INVALID_PNG", api.upload, project, image[:-5], metadata)
+        self.denied("MISALIGNED_LAYER", api.upload, project, image, dict(metadata, bounds=[0,1,2,3]))
+        review = api.upload(project, image, metadata)
+        self.assertEqual(review["state"], "review")
+        self.assertEqual(review, api.upload(project, image, metadata))
+        self.denied("CONTENT_CONFLICT", api.upload, project, image, dict(metadata, source="Other"))
+        self.denied("NOT_PUBLISHED", api.published, project)
+        self.assertEqual(api._request("image", project, raw=True), image)
+        self.denied("REVIEW_REQUIRED", api._request, "approve", project, data={"sha256":"0"*64})
+        approval = {"sha256":hashlib.sha256(image).hexdigest()}
+        released = api._request("approve", project, data=approval)
+        self.assertEqual(api._request("approve", project, data=approval), released)
+        self.assertEqual(released["state"], "published")
+        self.assertEqual(api.published(project), image)
+        self.assertEqual(api.load(other)["state"], "planned")
+        self.denied("NOT_PUBLISHED", api.published, other)

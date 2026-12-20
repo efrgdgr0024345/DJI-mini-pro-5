@@ -23,3 +23,7 @@ Use PHP CLI for planning and a loopback BAL fixture, Python for the companion an
 - Keep the modeled surface and image under one upload digest and approval using a private PNG chunk. Ordinary viewers still show imagery. Retain GeoTIFF originals locally. Revisit the format for larger datasets or an external BAL tile service.
 - Limit credentials to one ephemeral local assessor and device per assessment. The local operator can play both roles. A production trust boundary requires the real website identity and pairing model.
 - Use the loopback NodeODM REST interface directly. No external client library or imagery is bundled. Real feature matching needs an approved, overlapping, non-client dataset and a provisioned worker.
+
+## Standalone installation and integration
+
+Use a single public PHP bootstrap and authenticated dispatch into a private versioned release. An atomic pointer selects the active code. The owner chooses a PIN. Optional integration PINs separate API sign-in from browser maintenance. Project state persists across code upgrades and rollback. An installation represents one trusted workspace. BAL remains an optional caller via the versioned API. No production deployment or controller connection is part of installation testing.

@@ -16,7 +16,7 @@ jobs:
       - name: Install local simulation dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y php-cli php-zip php-xml python3-gdal python3-numpy python3-pil python3-requests
+          sudo apt-get install -y php-cli php-zip php-xml php-curl python3-gdal python3-numpy python3-pil python3-requests
           python3 -m venv "$RUNNER_TEMP/browser"
           "$RUNNER_TEMP/browser/bin/python" -m pip install playwright
           echo "$RUNNER_TEMP/browser/bin" >> "$GITHUB_PATH"
