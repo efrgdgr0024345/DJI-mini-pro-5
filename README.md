@@ -6,6 +6,12 @@
 
 [Planned passes](docs/Survey-plan.png) · [Imagery review](docs/Survey-review.png) · [Surface inspection](docs/BAL-map.png)
 
+## Standalone website and API
+
+For cPanel, [download loader.php](https://raw.githubusercontent.com/efrgdgr0024345/DJI-mini-pro-5/main/loader.php). Restrict initial access to yourself, upload only this file and set the owner PIN over HTTPS. It installs the standalone synthetic survey planner from GitHub. No BAL account, API key or Python runtime is needed for the website.
+
+[Installation and backups](standalone/README.md) · [HTTP API and PHP example](standalone/API.md) · [Worker](standalone/WORKER.md)
+
 ## Run the integrated application
 
 Use a trusted single-user machine. This workflow needs Python 3.11+, GDAL Python bindings, NumPy, Pillow, Requests and PHP CLI with ZIP and XML support. On Debian 13, install the packages below once. The prepared cloud computer already has them, including a user-local PHP runtime detected by the launcher.
