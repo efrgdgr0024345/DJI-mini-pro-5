@@ -28,7 +28,7 @@ def mock_release(home, version, broken=False):
     if (str_contains($url,'/commits/')) return file_get_contents("$mock/commit");
     if (str_contains($url,'/trees/')) return file_get_contents("$mock/tree");
     return file_get_contents("$mock/release.zip");""")
-    source = source.replace("define('DESK_VERSION','1.0.0')",f"define('DESK_VERSION','{version}')")
+    source = source.replace("define('DESK_VERSION','1.1.0')",f"define('DESK_VERSION','{version}')")
     sha = hashlib.sha1(version.encode()).hexdigest()
     entries = []
     with zipfile.ZipFile(home/'release.zip','w') as z:
@@ -67,6 +67,7 @@ def test_site(home, url, live):
             page.get_by_role('button',name=label,exact=True).click(timeout=90000)
         pin = str(secrets.randbelow(90000000)+10000000)
         page.goto(url)
+        page.locator("header img").evaluate("img => img.decode()")
         page.fill('[name=pin]',pin)
         page.fill('[name=confirm]',pin)
         click('Save PIN and install')
@@ -75,11 +76,18 @@ def test_site(home, url, live):
         assert not (home/'escaped.php').exists()
         assert list((home/'public').iterdir()) == [home/'public'/'loader.php']
         owner = page.context.request
+        manifest = owner.get(url+'?manifest=1').json()
+        for asset in manifest['icons'] + [{'src':'loader.php?icon=180.png','sizes':'180x180'}]:
+            png = owner.get(url.split('?')[0]+'?'+asset['src'].split('?')[1]).body()
+            assert png[:8] == b'\x89PNG\r\n\x1a\n'
+            assert int.from_bytes(png[16:20], 'big') == int(asset['sizes'].split('x')[0])
+        assert owner.get(url+'?icon=survey.ico').body()[:6] == bytes([0,0,1,0,5,0])
         for label in ('Download simulator','Download worker ZIP'):
             with page.expect_download() as event:
                 click(label)
             with zipfile.ZipFile(event.value.path()) as z:
                 assert z.testzip() is None
+                assert 'desktop/icons.json' in z.namelist()
                 assert ('__main__.py' if 'simulator' in label else 'standalone/worker.py') in z.namelist()
         client = Client(url)
         denied(client.list,'AUTH_REQUIRED')
@@ -104,6 +112,7 @@ def test_site(home, url, live):
         assert response.status == 200
         assert hashlib.sha256(client.published(pid)).hexdigest()==result['sha256']
         page.get_by_text('Open Survey Desk',exact=True).click()
+        page.locator("header img").evaluate("img => img.decode()")
         exercise(page)
         page.goto(url)
         click('Create backup')
@@ -113,18 +122,18 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
-            mock_release(home,'1.0.1',broken=True)
+            mock_release(home,'1.1.1',broken=True)
             click('Update')
             expect(page.locator('.notice')).to_contain_text('Verification failed')
             assert client.load(pid)['state']=='published'
-            mock_release(home,'1.0.1')
+            mock_release(home,'1.1.1')
             click('Check GitHub')
             expect(page.locator('details').first).to_contain_text('loader.php')
             click('Update')
-            expect(page.locator('body')).to_contain_text('Loader 1.0.1')
+            expect(page.locator('body')).to_contain_text('Loader 1.1.1')
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 1.0.0')
+            expect(page.locator('body')).to_contain_text('Loader 1.1.0')
             assert client.load(pid)['state']=='published'
         page.get_by_text('Set an optional API PIN').click()
         api_pin='9'+pin
@@ -164,7 +173,7 @@ def main():
         home = Path(tmp)
         web = home/'public'
         web.mkdir()
-        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'1.0.0')
+        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'1.1.0')
         (web/'loader.php').write_text(source)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))

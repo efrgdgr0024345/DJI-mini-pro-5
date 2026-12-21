@@ -62,7 +62,29 @@ if (!defined('DESK_HOME')) exit;
 if (!defined('DESK_RUNTIME')) {
 define('DESK_RUNTIME', true);
 define('DESK_REPO','efrgdgr0024345/DJI-mini-pro-5');
-define('DESK_VERSION','1.0.0');
+define('DESK_VERSION','1.1.0');
+define('DESK_MARK', <<<'MARK'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="field" x2=".8" y2="1">
+      <stop stop-color="#087868"/><stop offset="1" stop-color="#092e34"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="url(#field)"/>
+  <g fill="none" stroke="#4bc2a0" stroke-width="1.5" opacity=".27">
+    <path d="M3 87Q37 62 36 19L40 0M12 98Q51 61 49 30L54 0M26 108Q63 70 64 30L68 0M60 128Q73 77 126 62M76 128Q88 91 128 78M92 128Q104 101 128 96"/>
+  </g>
+  <g stroke="#c5f78e" fill="#0d4644" stroke-width="8">
+    <path d="M32 32L96 96M96 32L32 96" stroke-width="11"/>
+    <circle cx="32" cy="32" r="15"/><circle cx="96" cy="32" r="15"/>
+    <circle cx="32" cy="96" r="15"/><circle cx="96" cy="96" r="15"/>
+  </g>
+  <path d="M64 95C59 89 40 69 40 56a24 24 0 1 1 48 0C88 69 69 89 64 95Z" fill="#fbfff6" stroke="#104541" stroke-width="4"/>
+  <circle cx="64" cy="56" r="12" fill="#104541"/>
+  <circle cx="64" cy="56" r="7" fill="#ffae50"/>
+</svg>
+MARK
+);
 define('DESK_REQUIRED',[
     'loader.php','standalone/app.php','standalone/api.php','standalone/worker.py',
     'contracts/survey.json','planner/plan.php','planner/geometry.php',
@@ -202,7 +224,7 @@ function deskDemo(string $release): string {
     $zip = new ZipArchive();
     deskCheck($zip->open($file.'.tmp',ZipArchive::CREATE|ZipArchive::OVERWRITE)===true,'Packaging failed.');
     $zip->addFromString('__main__.py',"import sys\nsys.argv.append('--demo')\nfrom desktop.server import main\nmain()\n");
-    foreach (['__init__.py','server.py','simulator.py','index.html','app.js','style.css'] as $part)
+    foreach (['__init__.py','server.py','simulator.py','index.html','app.js','style.css','icons.json'] as $part)
         deskCheck($zip->addFile($release.'/desktop/'.$part,'desktop/'.$part),'Desktop file missing.');
     deskCheck($zip->close() && rename($file.'.tmp',$file),'Packaging failed.');
     return $file;
@@ -259,8 +281,38 @@ function deskForm(string $action,string $label,string $extra=''): string {
 }
 }
 
+// Public branding also works before a PIN has been set. No session or API access needed.
+if (isset($_GET['icon'])) {
+    $icon = $_GET['icon'];
+    if ($icon==='mark') {
+        header('Content-Type: image/svg+xml');
+        echo DESK_MARK;
+        exit;
+    }
+    if ($release && in_array($icon,['64.png','180.png','192.png','512.png','survey.ico'],true)) {
+        $icons = json_decode(file_get_contents($release.'/desktop/icons.json'),true,8,JSON_THROW_ON_ERROR);
+        header('Content-Type: '.($icon==='survey.ico'?'image/x-icon':'image/png'));
+        if ($icon==='survey.ico') header('Content-Disposition: attachment; filename="Survey Desk.ico"');
+        echo base64_decode($icons[$icon], true);
+        exit;
+    }
+    http_response_code(404);
+    exit;
+}
+if (isset($_GET['manifest']) && $release) {
+    header('Content-Type: application/manifest+json');
+    echo json_encode(['name'=>'Survey Desk','short_name'=>'Survey Desk','start_url'=>'loader.php?app=1',
+        'display'=>'standalone','background_color'=>'#f2f5f0','theme_color'=>'#123c3c',
+        'icons'=>array_map(fn($n)=>['src'=>"loader.php?icon=$n.png",'type'=>'image/png','sizes'=>"{$n}x{$n}"],[192,512])]);
+    exit;
+}
+$iconLinks = '<link rel="icon" type="image/svg+xml" href="loader.php?icon=mark">';
+if ($release) {
+    $iconLinks .= '<link rel="apple-touch-icon" sizes="180x180" href="loader.php?icon=180.png">'.
+        '<link rel="manifest" href="loader.php?manifest=1">';
+}
 $nonce = base64_encode(random_bytes(18));
-header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'none'; manifest-src 'self'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 set_exception_handler(static function(Throwable $error): void {
     if (isset($_GET['api'])) deskSend(['code'=>'SERVER_ERROR','message'=>'Survey service unavailable.'],500);
     http_response_code(500);
@@ -410,11 +462,12 @@ $backups=array_reverse(glob($home.'/backups/*.zip')?:[]);
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Survey Desk · Maintenance</title>
+<?= $iconLinks ?>
 <style nonce="<?= $nonce ?>">
 *{box-sizing:border-box}body{margin:0;background:#f2f5f0;color:#173838;font:16px/1.52 system-ui,sans-serif}
 main,header>div{width:min(94%,980px);margin:auto}header{background:#123c3c;color:white}
 header>div,.row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-header>div{padding:16px 0}header b{font-size:21px}header b:before{content:'◩';color:#c3ef9f;margin-right:10px}
+header>div{padding:16px 0}header b{font-size:21px}header b{display:flex;align-items:center;gap:10px}
 main{padding:32px 0 70px}h1{font-size:clamp(27px,4vw,38px);letter-spacing:-1px;margin:0 0 15px}
 h2{margin:0 0 10px;font-size:20px}small{font-weight:700;letter-spacing:.1em;text-transform:uppercase}
 section,.notice{border:1px solid #d1ded5;border-radius:16px;padding:24px;background:white;margin:0 0 18px}
@@ -429,7 +482,7 @@ p{color:#496460}code{overflow-wrap:anywhere}summary{cursor:pointer}form label{ma
 output{display:block;font-weight:bold;margin:12px 0}a{color:#006455}progress{accent-color:#006455}
 @media(max-width:720px){.grid{display:block}section{padding:18px}main{padding-top:20px}}
 </style></head><body>
-<header><div><b>Survey Desk</b><?= $admin ? deskForm('logout','Sign out') : '<small>Maintenance</small>' ?></div></header>
+<header><div><b><img width="38" height="38" alt="" src="loader.php?icon=mark">Survey Desk</b><?= $admin ? deskForm('logout','Sign out') : '<small>Maintenance</small>' ?></div></header>
 <main>
 <?php if ($notice): ?><div class="notice" role="status"><?= deskEscape($notice) ?></div><?php endif ?>
 <?php if (!$admin): ?>
@@ -458,7 +511,8 @@ output{display:block;font-weight:bold;margin:12px 0}a{color:#006455}progress{acc
 </section>
 <?php if ($release): ?>
 <div class="grid"><section><h2>Desktop companion</h2><p>Run the portable simulator with Python 3.10 or later. No controller is needed.</p>
-<?= deskForm('demo','Download simulator') ?></section>
+<?= deskForm('demo','Download simulator') ?>
+<p><a href="loader.php?icon=survey.ico" download>Windows shortcut icon</a></p></section>
 <section><h2>Processing worker</h2><p>Download the Python worker and API client. Configure it with this installer URL and your PIN at runtime.</p>
 <?= deskForm('source','Download worker ZIP') ?></section></div>
 <section><h2>API access</h2>

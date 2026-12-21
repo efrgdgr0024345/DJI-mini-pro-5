@@ -12,7 +12,7 @@ $example = json_decode(file_get_contents(__DIR__.'/../contracts/survey.json'), t
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Survey planner</title>
-<link rel="icon" href="data:,">
+<?= $iconLinks ?>
 <style nonce="<?= htmlspecialchars($nonce, ENT_QUOTES) ?>">
 :root { font: 15px/1.45 system-ui, sans-serif; color:#123c3c; background:#f2f5f0; --line:#d7e2da; --pine:#006455; --muted:#506765 }
 * { box-sizing:border-box }
@@ -30,7 +30,7 @@ header { background:#123c3c; color:white }
 .wrap { max-width:1250px; margin:auto; padding:0 32px }
 .row { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap }
 header .row { min-height:66px; padding-block:12px }
-header b { letter-spacing:-.04em; font-size:20px }
+header b { display:flex; align-items:center; gap:9px; letter-spacing:-.04em; font-size:20px }
 header a { text-decoration:none; color:#c3ef9f; font-size:14px }
 .title { margin:28px 0 20px }
 h1 { font-size:clamp(25px,3vw,36px); line-height:1.25; letter-spacing:-.04em; overflow-wrap:anywhere }
@@ -90,7 +90,7 @@ input:not([type=checkbox]) { display:block; width:100%; min-width:0; padding:10p
 </style>
 </head>
 <body>
-<header><div class="wrap row"><b>Survey planner</b><a href="loader.php">← Back to loader</a></div></header>
+<header><div class="wrap row"><b><img width="36" height="36" alt="" src="loader.php?icon=mark">Survey planner</b><a href="loader.php">← Back to loader</a></div></header>
 <main class="wrap">
   <div class="title row">
     <div><small>Simulation workspace</small><h1 id="title">New survey</h1></div>

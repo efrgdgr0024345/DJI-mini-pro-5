@@ -9,7 +9,7 @@ def build(destination):
     with ZipFile(destination, "x", compression=ZIP_DEFLATED) as app:
         app.writestr("__main__.py", "import sys\nsys.argv.append('--demo')\n"
                      "from desktop.server import main\nmain()\n")
-        for name in ("__init__.py", "server.py", "simulator.py", "index.html", "app.js", "style.css"):
+        for name in ("__init__.py", "server.py", "simulator.py", "index.html", "app.js", "style.css", "icons.json"):
             app.write(source / name, "desktop/" + name)
 
 
