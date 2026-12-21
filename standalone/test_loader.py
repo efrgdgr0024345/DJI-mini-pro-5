@@ -1,6 +1,6 @@
 """Install into an empty web root with fixture GitHub responses, then exercise HTTP."""
 import hashlib
-import io
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
 import zipfile
 
 from playwright.sync_api import sync_playwright, expect
@@ -28,8 +27,8 @@ def mock_release(home, version, broken=False):
     if (str_contains($url,'/commits/')) return file_get_contents("$mock/commit");
     if (str_contains($url,'/trees/')) return file_get_contents("$mock/tree");
     return file_get_contents("$mock/release.zip");""")
-    source = source.replace("define('DESK_VERSION','1.1.0')",f"define('DESK_VERSION','{version}')")
-    sha = hashlib.sha1(version.encode()).hexdigest()
+    source = source.replace("define('DESK_VERSION','1.1.1')",f"define('DESK_VERSION','{version}')")
+    sha = hashlib.sha256(version.encode()).hexdigest()[:40]
     entries = []
     with zipfile.ZipFile(home/'release.zip','w') as z:
         for folder in ['bal','contracts','controller','desktop','planner','processing','standalone']:
@@ -41,7 +40,7 @@ def mock_release(home, version, broken=False):
             z.writestr(f'DJI-mini-pro-5-{sha}/{name}',b'corrupt' if broken and name=='planner/plan.php' else content)
         z.writestr('../../escaped.php',b'ignored')
     tree = [{'path':name,'mode':'100644','type':'blob','size':len(content),
-             'sha':hashlib.sha1(f'blob {len(content)}\0'.encode()+content).hexdigest()}
+             'sha':hashlib.sha1(f'blob {len(content)}\0'.encode()+content, usedforsecurity=False).hexdigest()}
             for name,content in entries]
     (home/'commit').write_text(json.dumps({'sha':sha,'commit':{'tree':{'sha':sha}}}))
     (home/'tree').write_text(json.dumps({'sha':sha,'tree':tree,'truncated':False}))
@@ -122,18 +121,22 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
-            mock_release(home,'1.1.1',broken=True)
+            mock_release(home,'1.1.2',broken=True)
             click('Update')
             expect(page.locator('.notice')).to_contain_text('Verification failed')
+            with page.expect_download() as diagnostic:
+                click('Download error log')
+            log = Path(diagnostic.value.path()).read_text()
+            assert 'INSTALL_RUNTIMEEXCEPTION' in log and pin not in log and token not in log
             assert client.load(pid)['state']=='published'
-            mock_release(home,'1.1.1')
+            mock_release(home,'1.1.2')
             click('Check GitHub')
             expect(page.locator('details').first).to_contain_text('loader.php')
             click('Update')
-            expect(page.locator('body')).to_contain_text('Loader 1.1.1')
+            expect(page.locator('body')).to_contain_text('Loader 1.1.2')
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 1.1.0')
+            expect(page.locator('body')).to_contain_text('Loader 1.1.1')
             assert client.load(pid)['state']=='published'
         page.get_by_text('Set an optional API PIN').click()
         api_pin='9'+pin
@@ -173,7 +176,7 @@ def main():
         home = Path(tmp)
         web = home/'public'
         web.mkdir()
-        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'1.1.0')
+        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'1.1.1')
         (web/'loader.php').write_text(source)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
@@ -183,8 +186,11 @@ def main():
             try:
                 for _ in range(50):
                     try:
-                        with urlopen(url,timeout=2) as response:
+                        connection = HTTPConnection(host, timeout=2)
+                        connection.request('GET','/loader.php')
+                        with connection.getresponse() as response:
                             assert response.status==200
+                        connection.close()
                         break
                     except ConnectionError:
                         time.sleep(.1)

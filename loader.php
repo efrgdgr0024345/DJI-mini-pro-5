@@ -1,68 +1,142 @@
 <?php
 declare(strict_types=1);
 
-// Survey Desk. Upload only this file. Keep first setup private until the PIN is saved.
-ini_set('display_errors', '0');
+// Upload only this file. Restrict first access until the owner PIN has been set.
+@ini_set('display_errors', '0');
 umask(0077);
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
 
+// This block also runs under the old public bootstrap when it includes a newer release.
+if (!function_exists('deskRecord')) {
+    // Log only controlled codes and locations. Never persist request data or raw PHP messages.
+    function deskRecord(string $event, int $line, string $file = 'loader.php'): string {
+        $source = basename($file);
+        if (!in_array($source,['loader.php','app.php','api.php','plan.php','geometry.php'],true)) {
+            $source = 'runtime';
+        }
+        $code = preg_replace('/[^A-Z0-9_]/','_',substr($event,0,64));
+        $entry = sprintf("%s %s PHP=%d source=%s line=%d\n",gmdate('c'),$code,PHP_VERSION_ID,$source,$line);
+        $guard = "<?php http_response_code(404); exit; ?>\n";
+        $targets = [];
+        if (defined('DESK_HOME')) $targets[DESK_HOME.'/survey-desk-error.log'] = '';
+        $targets[__DIR__.'/survey-desk-errors.php'] = $guard;
+        foreach ($targets as $path=>$prefix) {
+            if (@is_link($path)) continue;
+            $handle = @fopen($path,'a+b');
+            if (!$handle) continue;
+            try {
+                if (!@flock($handle,LOCK_EX)) continue;
+                $stat = fstat($handle);
+                if (!$stat || ($stat['mode'] & 0170000)!==0100000 || $stat['nlink']!==1) continue;
+                rewind($handle);
+                if ($prefix && $stat['size'] && fread($handle,strlen($prefix))!==$prefix) continue;
+                if ($stat['size']>524288 && !ftruncate($handle,0)) continue;
+                $record = ($stat['size']===0 || $stat['size']>524288 ? $prefix : '').$entry;
+                if (@fwrite($handle,$record)===strlen($record) && @fflush($handle)) return basename($path);
+            } finally {
+                fclose($handle);
+            }
+        }
+        if (function_exists('error_log') && @error_log('Survey Desk '.trim($entry))) return 'hosting PHP error log';
+        return 'unavailable (check write permissions)';
+    }
+    function deskStop(int $status, string $code, string $help, int $line, string $file='loader.php'): void {
+        $log = deskRecord($code,$line,$file);
+        if (!headers_sent()) {
+            http_response_code($status);
+            if (isset($_GET['api'])) {
+                header('Content-Type: application/json');
+                exit(json_encode(['code'=>$code,'message'=>$help]));
+            }
+            header('Content-Type: text/plain; charset=utf-8');
+        }
+        exit("Survey Desk [$code]\n$help\nError log: $log\n");
+    }
+    set_exception_handler(static function(Throwable $error): void {
+        deskStop(500, 'UNCAUGHT_'.strtoupper(get_class($error)),
+            'Check private storage and PHP requirements.', $error->getLine(),$error->getFile());
+    });
+    register_shutdown_function(static function(): void {
+        $error = error_get_last();
+        if ($error && in_array($error['type'],[E_ERROR,E_PARSE,E_COMPILE_ERROR,E_CORE_ERROR,E_USER_ERROR],true)) {
+            deskRecord('PHP_FATAL_'.$error['type'],$error['line'],$error['file']);
+        }
+    });
+    set_error_handler(static function($level,$message,$file,$line) {
+        if (!(error_reporting() & $level)) return false;
+        deskRecord('PHP_WARNING_'.$level,$line,$file);
+        return true;
+    }, E_WARNING | E_USER_WARNING);
+}
+
 if (!defined('DESK_HOME')) {
-    $tls = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $tls = !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off';
     $local = PHP_SAPI === 'cli-server' && in_array($_SERVER['REMOTE_ADDR'], ['127.0.0.1','::1'], true)
         && preg_match('/^(localhost|127\.0\.0\.1)(:\d+)?$/D', $_SERVER['HTTP_HOST'] ?? '');
     if (!$tls && !$local) {
-        http_response_code(403);
-        exit('Use HTTPS to access Survey Desk.');
+        deskStop(403,'HTTPS_REQUIRED','Open loader.php over HTTPS.',__LINE__);
     }
-    $web = realpath($_SERVER['DOCUMENT_ROOT'] ?? '');
-    if (!$web || $web === '/' || PHP_VERSION_ID < 80100) {
-        http_response_code(500);
-        exit('Survey Desk needs PHP 8.1+ and a dedicated website document root.');
-    }
-    // Add-on domains may themselves live under another public_html directory.
+    if (PHP_VERSION_ID < 80100) deskStop(500,'PHP_VERSION','Select PHP 8.1 or later for this domain.',__LINE__);
+    $web = @realpath($_SERVER['DOCUMENT_ROOT'] ?? '');
+    if (!$web || $web==='/') deskStop(500,'DOCUMENT_ROOT','Check the website document root.',__LINE__);
+    // Keep existing installations at exactly the same location. Allow an explicit private
+    // parent on hosts that restrict PHP to specific directories with open_basedir.
     $parent = str_contains($web,'/public_html/') ? explode('/public_html/',$web,2)[0] : dirname($web);
-    $home = $parent.'/.survey-desk-'.substr(hash('sha256', __DIR__), 0, 16);
-    if ((!is_dir($home) && !@mkdir($home,0700) && !is_dir($home)) ||
-        is_link($home) || realpath($home) !== $home || !is_writable($home)) {
-        http_response_code(503);
-        exit('Allow PHP to create a private folder one level above the document root.');
+    $custom = getenv('SURVEY_DESK_PRIVATE_ROOT');
+    $suffix = '/.survey-desk-'.substr(hash('sha256', __DIR__),0,16);
+    if ($custom!==false && $custom!=='') {
+        $resolved = @realpath($custom);
+        if (!str_starts_with($custom,'/') || !$resolved || !@is_dir($resolved) ||
+            str_starts_with($resolved.'/', $web.'/') || str_contains($resolved.'/','/public_html/')) {
+            deskStop(503,'INVALID_PRIVATE_ROOT','Choose an existing private folder outside the website.',__LINE__);
+        }
+        if ($parent!==$resolved && @is_file($parent.$suffix.'/pin.json')) {
+            deskStop(503,'EXISTING_INSTALL','Keep the original private folder or migrate it before changing storage.',__LINE__);
+        }
+        $parent=$resolved;
+    }
+    $home=$parent.$suffix;
+    if (@is_link($home)) deskStop(503,'STORAGE_LINK','A private folder cannot be a symbolic link.',__LINE__);
+    if (!@is_dir($home) && !@mkdir($home,0700) && !@is_dir($home)) {
+        $restricted = str_contains(error_get_last()['message']??'','open_basedir');
+        deskStop(503,$restricted?'STORAGE_RESTRICTED':'STORAGE_CREATE',
+            'Allow PHP to create private storage above the site, or set SURVEY_DESK_PRIVATE_ROOT to an allowed private directory.',__LINE__);
+    }
+    if (@realpath($home)!==$home || !@is_writable($home)) {
+        deskStop(503,'STORAGE_ACCESS','Check the private directory owner and PHP write permissions.',__LINE__);
     }
     define('DESK_HOME', $home);
     define('DESK_TLS', $tls);
-    // Hold the same lock from release selection through request completion.
-    $lock = fopen($home.'/desk.lock', 'c');
-    if (!$lock || !flock($lock, LOCK_EX)) {
-        http_response_code(503);
-        exit('Maintenance storage unavailable.');
-    }
+    $lock = @fopen($home.'/desk.lock','c');
+    if (!$lock || !flock($lock,LOCK_EX)) deskStop(503,'STORAGE_LOCK','Check private storage and file locking.',__LINE__);
     $stateFile = $home.'/active.json';
-    $state = is_file($stateFile) ? json_decode(file_get_contents($stateFile), true) : [];
-    if (!is_array($state)) {
-        http_response_code(503);
-        exit('Invalid release state. Inspect private storage.');
-    }
+    $state = is_file($stateFile) ? json_decode(file_get_contents($stateFile),true) : [];
+    if (!is_array($state)) deskStop(503,'INVALID_STATE','Inspect active.json in private storage.',__LINE__);
     $release = '';
     if (isset($state['active'])) {
-        if (!preg_match('/^[a-f0-9]{40}-[a-f0-9]{12}$/D', $state['active'])) {
-            http_response_code(503);
-            exit('Invalid release identifier.');
+        if (!is_string($state['active']) || !preg_match('/^[a-f0-9]{40}-[a-f0-9]{12}$/D',$state['active'])) {
+            deskStop(503,'INVALID_RELEASE','Inspect the private release identifier.',__LINE__);
         }
         $release = $home.'/releases/'.$state['active'];
-        // The active loader and application change together with one pointer swap.
         if (is_file($release.'/loader.php')) {
-            require $release.'/loader.php';
-            return;
+            try {
+                require $release.'/loader.php';
+                return;
+            } catch (ParseError $error) {
+                deskStop(500,'RELEASE_PARSE','Check the active release and PHP version.', $error->getLine(),$error->getFile());
+            }
         }
+        deskStop(503,'RELEASE_MISSING','Restore the active release from a private backup.',__LINE__);
     }
 }
 if (!defined('DESK_HOME')) exit;
 if (!defined('DESK_RUNTIME')) {
 define('DESK_RUNTIME', true);
 define('DESK_REPO','efrgdgr0024345/DJI-mini-pro-5');
-define('DESK_VERSION','1.1.0');
+define('DESK_VERSION','1.1.1');
 define('DESK_MARK', <<<'MARK'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
@@ -133,6 +207,7 @@ function deskGit(string $url, int $limit): string {
     ]);
     $ok = curl_exec($ch);
     $code = curl_getinfo($ch,CURLINFO_HTTP_CODE);
+    if (!$ok || $code!==200) deskRecord('GITHUB_HTTP_'.$code.'_CURL_'.curl_errno($ch),__LINE__);
     deskCheck($ok && $code === 200, "GitHub download failed (HTTP $code). Check connectivity or rate limits.");
     return $data;
 }
@@ -313,11 +388,12 @@ if ($release) {
 }
 $nonce = base64_encode(random_bytes(18));
 header("Content-Security-Policy: default-src 'none'; manifest-src 'self'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-set_exception_handler(static function(Throwable $error): void {
-    if (isset($_GET['api'])) deskSend(['code'=>'SERVER_ERROR','message'=>'Survey service unavailable.'],500);
-    http_response_code(500);
-    exit('Survey Desk could not open private storage. Check the hosting error log and PHP requirements.');
-});
+if (!function_exists('session_start')) deskStop(500,'SESSION_EXTENSION','Enable PHP sessions.',__LINE__);
+if (session_status()===PHP_SESSION_ACTIVE) {
+    // Some cPanel configurations auto-start the host session before the script runs.
+    session_write_close();
+    session_id('');
+}
 deskDir($home.'/backups');
 deskDir($home.'/projects');
 deskDir($home.'/sessions');
@@ -325,7 +401,9 @@ session_save_path($home.'/sessions');
 session_name('Desk'.substr(hash('sha256',$home),0,12));
 session_set_cookie_params(['path'=>rtrim(dirname($_SERVER['SCRIPT_NAME']),'/').'/', 'secure'=>DESK_TLS,
     'httponly'=>true,'samesite'=>'Strict']);
-session_start(['use_strict_mode'=>1,'use_only_cookies'=>1,'gc_maxlifetime'=>1800]);
+if (!session_start(['use_strict_mode'=>1,'use_only_cookies'=>1,'gc_maxlifetime'=>1800])) {
+    deskStop(503,'SESSION_START','Check PHP session settings and private directory access.',__LINE__);
+}
 if (time()-($_SESSION['seen']??time())>1800) $_SESSION=[];
 $csrf = $_SESSION['csrf'] ??= bin2hex(random_bytes(24));
 if (isset($_SESSION['seen'])) {
@@ -430,6 +508,8 @@ if ($post) {
                 unset($_SESSION['check']);
                 $notice='Previous release activated. Projects preserved.';
                 break;
+            case 'log':
+                deskDownload($home.'/survey-desk-error.log','survey-desk-error.log');
             case 'download':
                 $file = $_POST['file']??'';
                 deskCheck((bool)preg_match('/^[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\.zip$/D',$file),'Invalid backup.');
@@ -449,6 +529,8 @@ if ($post) {
                 $notice='Unknown operation.';
         }
     } catch (Throwable $err) {
+        $step=in_array($op,['install','check','backup','rollback','source','demo','download','log','api-pin','setup','login'],true) ? strtoupper($op) : 'REQUEST';
+        deskRecord($step.'_'.strtoupper(get_class($err)), $err->getLine(),$err->getFile());
         $notice=$err instanceof RuntimeException ? $err->getMessage() : 'Operation failed. Check PHP extensions, release compatibility and disk space.';
     }
     $_SESSION['notice']=$notice;
@@ -531,6 +613,7 @@ API sessions can submit surveys and fetch approved results across this installat
 </section>
 <?php endif ?>
 <section><h2>Diagnostics</h2>
+<?php if (is_file($home.'/survey-desk-error.log')) echo deskForm('log','Download error log'); ?>
 <p>PHP <?= PHP_VERSION ?> · Private storage writable · <?= DESK_TLS?'HTTPS':'Loopback' ?></p>
 <?php foreach (['curl','tokenizer','zip','dom','openssl'] as $ext) echo $ext.(extension_loaded($ext)?' ✓':' missing').' &nbsp; '; ?>
 <p>API v1 · <code>loader.php?api=v1&amp;action=session</code></p>

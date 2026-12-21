@@ -39,3 +39,5 @@ Append date, owner, commit or PR, test command, environment, result, limitations
 ## Standalone web edition
 
 2026-12-20 · Supervisor, BAL, desktop and processing · [Installation](standalone/README.md) and [API](standalone/API.md). Three standalone API tests and the disposable installer browser exercise passed locally. Covered PIN setup and lockout, separate integration access, PHP and Python clients, two-part worker transfer, result approval, responsive editing, downloads, corrupt release rejection, upgrade and rollback with projects retained. The test used a temporary PHP server and fixture releases. Physical checks and live hosting validation remain open.
+
+2026-12-21 · Loader diagnostics · Reproduced a 503 when PHP could only write inside the document root. Six startup tests covered an allowed private root, rejection of public storage, bad release state, an auto-started hosting session and line-32 syntax failures in the public and installed files. Verified authenticated error-log download without PIN or CSRF data. The hosting account's original error text remains unknown. [Troubleshooting](standalone/README.md#troubleshooting-a-loader-that-will-not-open).
