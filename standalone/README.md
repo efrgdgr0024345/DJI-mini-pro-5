@@ -22,3 +22,11 @@ The desktop download is a portable Python UI simulator. The worker download incl
 ### App icon
 
 Already installed? Sign in and choose **Update** to receive the Survey Desk icon. For an existing phone home-screen shortcut that still shows a cached icon, remove the shortcut and add the updated planner again. The dashboard offers the multi-size Windows icon alongside the desktop download.
+
+## Troubleshooting a loader that will not open
+
+Replace the public `loader.php` in its original folder with the new unedited file. The public bootstrap cannot update itself if it fails before reaching the dashboard. Do not delete or rename the private directory. Sign in and choose **Update** to refresh the installed release as well.
+
+- For a blank page or PHP parse error, temporarily upload [check-loader.php](check-loader.php) beside the public loader, open it once over HTTPS and remove the checker. It parses the file without running it. The checker and early storage failures write a guarded `survey-desk-errors.php` beside the public loader. Use cPanel File Manager to read it. A browser request intentionally returns 404.
+- Once private storage is available, open **Diagnostics → Download error log** to read `survey-desk-error.log` after an error. If the dashboard cannot open, use File Manager with hidden files visible. If neither folder is writable, check the host's PHP error log. Logs record UTC time, diagnostic code, PHP version ID, source and line. They exclude paths, submitted values and raw PHP exception messages.
+- For `STORAGE_RESTRICTED` or `STORAGE_CREATE`, have the host allow the original private directory through PHP's open_basedir and file permissions. For a new site the hosting provider may instead set the server environment variable `SURVEY_DESK_PRIVATE_ROOT` to a writable absolute directory outside all public website roots that PHP can access. Survey Desk creates its hidden folder beneath it. For an existing installation retain the original location or migrate the entire hidden directory first. Do not relax public folder permissions or disable PHP's restrictions.

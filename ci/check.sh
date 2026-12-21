@@ -7,5 +7,5 @@ php planner/test.php
 BAL_BROWSER_TEST=1 python3 -m ci.unittest_report bal.test_site
 python3 -m desktop.browser_test
 python3 -m desktop.browser_test --integrated
-python3 -m ci.unittest_report standalone.test_api
+python3 -m ci.unittest_report standalone.test_api standalone.test_startup
 python3 -m standalone.test_loader
