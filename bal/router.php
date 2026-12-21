@@ -95,6 +95,12 @@ function verifyPNG($file): void {
 umask(0077);
 set_exception_handler(fn(Throwable $err) => fail('INTERNAL_ERROR',500));
 $route = parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+if ($route==='/survey-icon.png') {
+    $icons=json_decode(file_get_contents(__DIR__.'/../desktop/icons.json'),true,8,JSON_THROW_ON_ERROR);
+    header('Content-Type: image/png');
+    echo base64_decode($icons['64.png'],true);
+    exit;
+}
 $assets = ['/' => ['index.html','text/html'], '/app.js'=>['app.js','text/javascript'],
            '/style.css'=>['style.css','text/css']];
 if (isset($assets[$route])) {

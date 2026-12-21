@@ -1,5 +1,7 @@
 """Serve only the companion assets and a fixed set of synthetic session actions."""
 import argparse
+from base64 import b64decode
+from functools import lru_cache
 from collections import deque
 from contextlib import ExitStack
 from datetime import datetime, timezone
@@ -22,6 +24,12 @@ ACTIONS = {"status", "plan", "transfer", "disconnect", "import", "process",
            "interrupt", "upload", "approve", "new"}
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+
+
+@lru_cache(maxsize=1)
+def icons():
+    data = json.loads(files("desktop").joinpath("icons.json").read_text(encoding="utf8"))
+    return {name: b64decode(value, validate=True) for name, value in data.items()}
 
 
 def windows_counts():
@@ -102,13 +110,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self, status, content=b"", mime="application/json"):
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; img-src data:; frame-ancestors 'none'; "
+                         "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
                          "base-uri 'none'; form-action 'none'; object-src 'none'")
         self.end_headers()
         self.wfile.write(content)
@@ -116,6 +124,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get("Host") != self.server.authority:
             return self.respond(403)
+        if self.path == "/favicon.ico":
+            return self.respond(200, icons()["survey.ico"], "image/x-icon")
+        if self.path in ("/64.png", "/180.png"):
+            return self.respond(200, icons()[self.path[1:]], "image/png")
         if self.path not in ASSETS:
             return self.respond(404)
         asset, mime = ASSETS[self.path]
@@ -142,6 +154,35 @@ def serve(app, port=0):
     return server
 
 
+def windows_shortcut():
+    """Create an opt-in shortcut alongside the Windows simulator, without changing associations."""
+    archive = Path(sys.argv[0]).resolve()
+    if sys.platform != "win32" or archive.suffix.lower() != ".pyz":
+        raise SystemExit("Run the packaged .pyz on Windows to create a shortcut.")
+    icon = archive.with_name("Survey Desk.ico")
+    link = archive.with_name("Survey Desk.lnk")
+    if link.exists() or (icon.exists() and icon.read_bytes() != icons()["survey.ico"]):
+        raise SystemExit("An existing shortcut or different icon is in this folder.")
+    if not icon.exists():
+        with icon.open("xb") as output:
+            output.write(icons()["survey.ico"])
+    script = """
+    $ErrorActionPreference = 'Stop'
+    $shell = New-Object -ComObject WScript.Shell
+    $item = $shell.CreateShortcut($env:DESK_LINK)
+    $item.TargetPath = $env:DESK_PYTHON
+    $item.Arguments = '"' + $env:DESK_ARCHIVE + '"'
+    $item.IconLocation = $env:DESK_ICON + ',0'
+    $item.Save()
+    $saved = $shell.CreateShortcut($env:DESK_LINK)
+    if ($saved.IconLocation.Split(',')[0] -ne $env:DESK_ICON) { throw 'Icon verification failed' }
+    """
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                   check=True, env=dict(os.environ, DESK_PYTHON=sys.executable, DESK_LINK=str(link),
+                                        DESK_ARCHIVE=str(archive), DESK_ICON=str(icon)))
+    print(link)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run the local BAL survey companion")
     parser.add_argument("--demo", action="store_true", help="use the standalone UI simulator")
@@ -150,7 +191,10 @@ def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--watch-windows", action="store_true", help="observe device counts only")
+    parser.add_argument("--shortcut", action="store_true", help="create a Windows shortcut beside the .pyz")
     args = parser.parse_args()
+    if args.shortcut:
+        return windows_shortcut()
     if args.demo and args.survey:
         parser.error("--survey requires integrated mode")
     if args.watch_windows and sys.platform != "win32":

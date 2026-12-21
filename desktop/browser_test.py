@@ -41,6 +41,7 @@ def check_map(page, state):
         page.locator("#map").click()
     tab = popup.value
     tab.set_viewport_size({"width": 1200, "height": 1400})
+    tab.locator("header img").evaluate("img => img.decode()")
     tab.locator("#token").fill(page.locator("#token").text_content())
     tab.locator("#login").click()
     expect(tab.locator("#status")).to_have_text(state)
@@ -66,6 +67,8 @@ def exercise(page, url, integrated):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
+    page.locator("header img").evaluate("img => img.decode()")
+    assert page.locator("header img").evaluate("img => img.naturalWidth") == 64
     next_step = page.locator("#next")
     secondary = page.locator("#event")
 

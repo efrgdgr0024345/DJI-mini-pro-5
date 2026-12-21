@@ -43,3 +43,4 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path controller/discover.ps1).Path, [ref]$null, [ref]$errors)
           if ($errors) { throw $errors }
       - run: python -m ci.check_package survey-desk.pyz
+      - run: python survey-desk.pyz --shortcut

@@ -67,4 +67,4 @@ pre { font-size:12px; overflow:auto; max-height:44vh; background:#f2f6f2; paddin
   .drawing { min-height:0 }
   .legend, .maphead { padding:12px }
 }
-@media(max-width:395px) { .bar svg { display:none } #steps { grid-template-columns:repeat(2,1fr) } }
+@media(max-width:395px) { .bar img { width:26px; height:26px } .bar .tag { font-size:10px } .bar b { font-size:14px } #steps { grid-template-columns:repeat(2,1fr) } }
