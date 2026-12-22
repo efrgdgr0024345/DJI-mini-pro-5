@@ -27,3 +27,7 @@ Use PHP CLI for planning and a loopback BAL fixture, Python for the companion an
 ## Standalone installation and integration
 
 Use a single public PHP bootstrap and authenticated dispatch into a private versioned release. An atomic pointer selects the active code. The owner chooses a PIN. Optional integration PINs separate API sign-in from browser maintenance. Project state persists across code upgrades and rollback. An installation represents one trusted workspace. BAL remains an optional caller via the versioned API. No production deployment or controller connection is part of installation testing.
+
+### BALMA transit legs
+
+Vegetation outlines describe survey targets. Transit legs may cross their outer boundaries, while all interior rings are treated as excluded throughout a plan. Use one ordered set of legs for drawing, distance estimates and KML. Keep transit distinct from survey coverage. Surface elevations and canopy heights require independent observations and a compatible bare-earth model. Never infer clearance from plot classification.

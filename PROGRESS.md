@@ -49,3 +49,7 @@ Signed project inventory, SHA-512 self-check, main workflow gate and independent
 ## BALMA handoff · Survey Desk 2.1
 
 Added an authenticated plot preview API and map with KML export. Cross-site browser testing used synthetic polygons and fixture imagery, including a hole, disconnected components, desktop and mobile widths, owner login and an existing session. Live host installation, external imagery and field checks remain outstanding.
+
+## Survey Desk 2.2 · Transit preview
+
+Connected the BALMA survey runs and plots in the authenticated preview and KML. Synthetic tests cover ordering, endpoint continuity, exclusion detours, blocked paths and single-plot exports. Physical flight, clearances and capture timing remain unverified.

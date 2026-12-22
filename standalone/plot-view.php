@@ -26,7 +26,7 @@ button{cursor:pointer;font-weight:650}button:hover{background:#ecf6eb}button:dis
 canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 .controls{position:absolute;top:14px;left:14px;gap:5px}.controls button{padding:7px 13px}
 .credit,.legend{position:absolute;background:#102e30ed;color:white;padding:5px 10px;font-size:12px;pointer-events:none}
-.credit{right:0;bottom:0}.legend{bottom:28px;left:14px;border-radius:6px}.legend b{color:#ffdd67}.legend i{color:#83ffc6;font-style:normal}
+.credit{right:0;bottom:0}.legend strong{color:#50ccff}.legend em{font-style:normal;color:#ff7859}.legend{bottom:28px;max-width:94%;left:14px;border-radius:6px}.legend b{color:#ffdd67}.legend i{color:#83ffc6;font-style:normal}
 aside{padding:18px;display:flex;flex-direction:column;gap:14px;max-height:min(820px,max(65vh,480px))}
 form{justify-content:space-between}input{width:78px;padding:8px}form button{padding:8px 12px}
 #plots{overflow:auto;min-height:85px}#plots button{display:block;text-align:left;width:100%;margin-bottom:6px}
@@ -45,7 +45,7 @@ form{justify-content:space-between}input{width:78px;padding:8px}form button{padd
 <div class="map">
 <canvas id="map" aria-label="Map of imported vegetation and survey routes"></canvas>
 <div class="controls"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit">Fit plots</button></div>
-<div class="legend"><i>▰ Vegetation</i> &nbsp; <b>━ Route</b> &nbsp; ● Start</div>
+<div class="legend"><i>▰ Vegetation</i> &nbsp; <b>━ Survey</b> &nbsp; <strong>┄ Transit</strong> &nbsp; ● Start &nbsp; <em>● Finish</em></div>
 <div class="credit">Esri World Imagery · Esri, Maxar, Earthstar Geographics</div>
 </div>
 <aside><h2>Route spacing</h2>
@@ -53,7 +53,7 @@ form{justify-content:space-between}input{width:78px;padding:8px}form button{padd
 <h2>Plots</h2><div id="plots"></div></aside>
 </div>
 <p id="tiles" role="status"></p>
-<p class="note">Review only. KML includes plot boundaries and ground tracks. Separate segments have no planned connection. Check terrain, obstacles, airspace and safe transitions before flight.</p>
+<p class="note">Review only. KML includes plot boundaries and ground tracks. Blue transits can leave vegetation boundaries. Only mapped polygon holes are excluded. Verify terrain, obstacles, airspace, battery and takeoff and return legs separately. No flight or camera commands.</p>
 </main>
 <script nonce="<?= $nonce ?>">
 const csrf = <?= json_encode($csrf, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;

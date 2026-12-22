@@ -7,12 +7,32 @@ const visible = () => selected < 0 ? plan.plots : [plan.plots[selected]];
 const world = ([lon,lat]) => [(lon+180)/360, (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2];
 const scale = () => 256 * 2**zoom;
 
+// A single-plot export starts at that plot, without the preceding plot's exit.
+function legs() {
+  const out = [];
+  for (const p of visible()) {
+    p.routes.forEach((points,i)=>{
+      if (out.length) out.push({plot:p,kind:'transit',points:p.transits[i]});
+      out.push({plot:p,kind:'track',points});
+    });
+  }
+  return out;
+}
+
+function lengthMetres(points) {
+  return points.slice(1).reduce((total,[lon,lat],i)=>{
+    const [x,y]=points[i];
+    return total + 111320*Math.hypot((lon-x)*Math.cos(lat*Math.PI/180),lat-y);
+  },0);
+}
+
 function fit() {
   if (!plan) return;
   const points = visible().flatMap(p => p.polygons.flatMap(poly => poly[0].map(world)));
+  for (const leg of legs()) for (const point of leg.points) points.push(world(point));
   const xs = points.map(p=>p[0]), ys = points.map(p=>p[1]);
-  const x = Math.min(...xs), y = Math.min(...ys);
-  const w = Math.max(...xs)-x, h = Math.max(...ys)-y;
+  const x = xs.reduce((a,b)=>Math.min(a,b)), y = ys.reduce((a,b)=>Math.min(a,b));
+  const w = xs.reduce((a,b)=>Math.max(a,b))-x, h = ys.reduce((a,b)=>Math.max(a,b))-y;
   center = [x+w/2,y+h/2];
   zoom = Math.max(1,Math.min(21,Math.log2(Math.min((canvas.clientWidth-80)/w,(canvas.clientHeight-148)/h)/256)));
   draw();
@@ -71,23 +91,53 @@ function draw() {
       ctx.fill('evenodd');
       ctx.stroke();
     }
-    for (const route of plot.routes) {
-      ctx.beginPath();
-      trace(route);
-      ctx.strokeStyle='#122e32';
-      ctx.lineWidth=4;
-      ctx.stroke();
-      ctx.strokeStyle='#ffdd67';
-      ctx.lineWidth=2;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(...pixel(route[0]),4,0,2*Math.PI);
-      ctx.fillStyle='white';
-      ctx.fill();
-      ctx.strokeStyle='#153936';
-      ctx.stroke();
+  }
+  const ordered = legs();
+  function arrow(a,b) {
+    const [x,y]=pixel(a), [u,v]=pixel(b);
+    if (Math.hypot(u-x,v-y)<32) return;
+    ctx.save();
+    ctx.translate((x+u)/2,(y+v)/2);
+    ctx.rotate(Math.atan2(v-y,u-x));
+    ctx.beginPath();
+    ctx.moveTo(-4,-4);
+    ctx.lineTo(3,0);
+    ctx.lineTo(-4,4);
+    ctx.strokeStyle='#123c3c';
+    ctx.lineWidth=4;
+    ctx.stroke();
+    ctx.strokeStyle='#fff';
+    ctx.lineWidth=2;
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const {kind,points} of ordered) {
+    const transit = kind==='transit';
+    ctx.beginPath();
+    trace(points);
+    ctx.strokeStyle='#122e32';
+    ctx.lineWidth=transit?5:4;
+    ctx.stroke();
+    ctx.setLineDash(transit?[7,4]:[]);
+    ctx.strokeStyle=transit?'#50ccff':'#ffdd67';
+    ctx.lineWidth=transit?3:2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i=1;i<points.length;i++) {
+      if (transit || i%2===1) arrow(points[i-1],points[i]);
     }
   }
+  function marker(point,colour) {
+    ctx.beginPath();
+    ctx.arc(...pixel(point),5,0,2*Math.PI);
+    ctx.fillStyle=colour;
+    ctx.fill();
+    ctx.strokeStyle='#123c3c';
+    ctx.lineWidth=2;
+    ctx.stroke();
+  }
+  marker(ordered[0].points[0],'white');
+  marker(ordered.at(-1).points.at(-1),'#ff7859');
   for (const plot of visible()) {
     for (const poly of plot.polygons) {
       const points = poly[0].map(pixel);
@@ -109,8 +159,12 @@ function select(index) {
   selected=index;
   [...el('plots').children].forEach((button,i)=>button.setAttribute('aria-pressed',String(index===i-1)));
   el('export').textContent = index<0 ? 'Export all plots · KML ↓' : 'Export plot '+plan.plots[index].number+' · KML ↓';
+  const ordered=legs();
+  const distance=kind=>ordered.filter(l=>l.kind===kind).reduce((d,l)=>d+lengthMetres(l.points),0);
+  const survey=distance('track'), transit=distance('transit');
   el('status').textContent = visible().length+' of '+plan.plots.length+' plots  ·  '+
-    visible().reduce((n,p)=>n+p.routes.length,0)+' route segments  ·  '+plan.spacing+' m spacing';
+    Math.round(survey)+' m survey  ·  '+Math.round(transit)+' m transit  ·  '+
+    (Math.round(survey)+Math.round(transit))+' m total  ·  '+plan.spacing+' m spacing';
   fit();
 }
 async function replan() {
@@ -130,7 +184,7 @@ async function replan() {
     el('plots').replaceChildren();
     [null,...plan.plots].forEach((p,i)=>{
       const button=document.createElement('button');
-      button.textContent=p?'Plot '+p.number:'All plots';
+      button.textContent=p?'Plot '+p.number+'  ·  stop '+i:'All plots';
       const info=document.createElement('span');
       info.textContent=p?p.classification+' · '+p.routes.length+' segments':'Show the entire assessment';
       button.append(info);
@@ -151,18 +205,29 @@ function download() {
   // All coordinates and plot numbers come from the validated API. Omit free text.
   const coords = line => line.map(([x,y])=>x+','+y+',0').join(' ');
   const ring = points => '<LinearRing><coordinates>'+coords(points)+'</coordinates></LinearRing>';
+  const ordered = legs();
+  const track = points => '<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>'+
+    coords(points)+'</coordinates></LineString>';
+  const path = ordered.flatMap((leg,i)=>i?leg.points.slice(1):leg.points);
+  const byPlot = new Map(visible().map(p=>[p,[]]));
+  ordered.forEach(({kind,points,plot},i)=>{
+    const label = kind==='transit'?'Transit to plot ':'Survey plot ';
+    byPlot.get(plot).push('<Placemark><name>'+(i+1)+' · '+label+plot.number+'</name><styleUrl>#'+kind+
+      '</styleUrl>'+track(points)+'</Placemark>');
+  });
   const folders = visible().map(p=>{
     const polygons=p.polygons.map(([outer,...holes])=>'<Polygon><outerBoundaryIs>'+ring(outer)+'</outerBoundaryIs>'+
       holes.map(h=>'<innerBoundaryIs>'+ring(h)+'</innerBoundaryIs>').join('')+'</Polygon>').join('');
-    const tracks=p.routes.map((line,i)=>'<Placemark><name>Plot '+p.number+' · Segment '+(i+1)+'</name><styleUrl>#track</styleUrl>'+
-      '<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>'+coords(line)+'</coordinates></LineString></Placemark>').join('');
+    const tracks=byPlot.get(p).join('');
     return '<Folder><name>Plot '+p.number+'</name><Placemark><name>Vegetation '+p.number+'</name><styleUrl>#area</styleUrl><MultiGeometry>'+
       polygons+'</MultiGeometry></Placemark>'+tracks+'</Folder>';
   });
   const xml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+
-    '<name>BALMA · '+plan.spacing+' m survey preview</name><description>Ground tracks for review only. No flight altitude or transit legs.</description>'+
+    '<name>BALMA · '+plan.spacing+' m survey preview</name><description>Ground tracks for review only. Includes transit. No flight altitude, camera commands or home legs.</description>'+
+    '<Style id="transit"><LineStyle><color>ffffcc50</color><width>4</width></LineStyle></Style>'+
     '<Style id="track"><LineStyle><color>ff67ddff</color><width>3</width></LineStyle></Style>'+
     '<Style id="area"><LineStyle><color>ffc6ff83</color><width>2</width></LineStyle><PolyStyle><color>5570ab16</color></PolyStyle></Style>'+
+    '<Placemark><name>Continuous route</name><visibility>0</visibility>'+track(path)+'</Placemark>'+
     folders.join('')+'</Document></kml>';
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.google-earth.kml+xml'}));

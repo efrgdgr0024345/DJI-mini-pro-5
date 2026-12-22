@@ -31,7 +31,7 @@ def mock_release(home, version, broken=False):
     if (str_contains($url,'/actions/')) return file_get_contents("$mock/runs");
     if (str_contains($url,'/release.json')) return file_get_contents("$mock/record");
     return file_get_contents("$mock/release.zip");""")
-    source = seal(source.replace("define('DESK_VERSION','2.1.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
+    source = seal(source.replace("define('DESK_VERSION','2.2.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
     sha = hashlib.sha256(version.encode()).hexdigest()[:40]
     entries = checkout()
     entries['loader.php'] = source.encode()
@@ -83,10 +83,19 @@ def check_plots(page, url, pin):
         with page.expect_download() as event:
             page.locator('#export').click()
         xml=Path(event.value.path()).read_text()
-        assert page.evaluate("""([file,count])=>{
+        assert page.evaluate(r"""([file,count])=>{
             const doc=new DOMParser().parseFromString(file,'application/xml');
             const folders=[...doc.querySelectorAll('Folder')];
-            return !doc.querySelector('parsererror') && folders.length===count &&
+            const coords=node=>node.querySelector('LineString coordinates').textContent.trim().split(/\s+/);
+            const pieces=[...doc.querySelectorAll('Folder LineString')].map(node=>coords(node.parentNode));
+            const combined=coords(doc.querySelector('Document > Placemark'));
+            const joined=pieces.flatMap((part,i)=>i?part.slice(1):part);
+            const styles=[...doc.querySelectorAll('Folder Placemark')].filter(p=>p.querySelector('LineString'))
+                .map(p=>p.querySelector('styleUrl').textContent);
+            return pieces.length>=3 && pieces.every((part,i)=>!i||part[0]===pieces[i-1].at(-1)) &&
+                styles.every((style,i)=>style===(i%2?'#transit':'#track')) &&
+                joined.join(' ')===combined.join(' ') &&
+                !doc.querySelector('parsererror') && folders.length===count &&
                 folders.every(f=>f.querySelector('LineString')) && !!doc.querySelector('innerBoundaryIs');
         }""",[xml,count])
     page.goto(url)
@@ -160,7 +169,7 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
-            mock_release(home,'2.1.1',broken=True)
+            mock_release(home,'2.2.1',broken=True)
             runs = (home/'runs').read_text()
             for wrong in (runs.replace('success','failure'),runs.replace('1503401948','123')):
                 (home/'runs').write_text(wrong)
@@ -179,14 +188,14 @@ def test_site(home, url, live):
             log = Path(diagnostic.value.path()).read_text()
             assert 'INSTALL_RUNTIMEEXCEPTION' in log and pin not in log and token not in log
             assert client.load(pid)['state']=='published'
-            mock_release(home,'2.1.1')
+            mock_release(home,'2.2.1')
             click('Check GitHub')
             expect(page.locator('details').first).to_contain_text('loader.php')
             click('Update')
-            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.1.1').hexdigest()[:10])
+            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.2.1').hexdigest()[:10])
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 2.1.0')
+            expect(page.locator('body')).to_contain_text('Loader 2.2.0')
             assert client.load(pid)['state']=='published'
             active = next(home.glob('*/active.json'))
             folder = active.parent/'releases'/json.loads(active.read_text())['active']
@@ -239,7 +248,7 @@ def main():
         home = Path(tmp)
         web = home/'public'
         web.mkdir()
-        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.1.0')
+        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.2.0')
         (web/'loader.php').write_text(source)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
