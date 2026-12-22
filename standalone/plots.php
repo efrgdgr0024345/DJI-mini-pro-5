@@ -92,5 +92,18 @@ function plotPreview(array $body): array
         }
         $result[] = ['number'=>$number,'classification'=>$name,'polygons'=>$parts,'routes'=>$routes];
     }
-    return ['plots'=>(new TransitPlanner($result))->connect($result),'basemap'=>$map,'spacing'=>$spacing,'flight_ready'=>false];
+    $launch = $body['launch']??null;
+    if ($launch!==null) {
+        check(is_array($launch) && array_is_list($launch) && count($launch)===2,'Choose a launch point.');
+        $lon = \SurveyPlanner\number($launch[0],-180,180);
+        $lat = \SurveyPlanner\number($launch[1],-80,80);
+        check(111320*hypot(($lon-$origin[0])*cos(deg2rad($lat)),$lat-$origin[1])<=2000,
+              'Choose a launch point within 2 km of the survey.');
+    }
+    $planner = new TransitPlanner($result);
+    $ordered = $planner->connect($result,$launch);
+    if ($launch!==null) {
+        foreach ($ordered as $i=>$plot) $ordered[$i] += $planner->homeLegs($plot,$launch);
+    }
+    return ['plots'=>$ordered,'launch'=>$launch,'basemap'=>$map,'spacing'=>$spacing,'flight_ready'=>false];
 }

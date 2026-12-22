@@ -73,8 +73,8 @@ if (!function_exists('deskRecord')) {
 }
 
 if (!defined('DESK_SEAL')) {
-    define('DESK_SEAL','85d29b590a4cb2b91082ef098831b686fc4bfc66fbbca15e1bd1f2f92136456bc2f708ad9652a4b0eef58cbd80a9f175dfaff22de10bb47e63039192283d9324');
-    define('DESK_PUBLIC','2bkDUP0BD1papUG+4ugnWwCv9s7NbvWMJgfjt3pbofE=');
+    define('DESK_SEAL','c9f47aa087d8a70104ba69e390f09e33180799ab62c5cc467a1749a61661e9e1998fcba93437d98e05070fa203dd8c4d3ae6ac8702fe2e33cf9dd6821cf70a71');
+    define('DESK_PUBLIC','/yurIqkX6X64/st/2CNa+oqHk9UCmn+OAYguRAN10K8=');
     function deskSealed(string $source): bool {
         $normal = str_replace("define('DESK_SEAL','".DESK_SEAL."');", "define('DESK_SEAL','');", $source, $count);
         return $count===1 && hash_equals(DESK_SEAL, hash('sha512',$normal));
@@ -181,7 +181,7 @@ if (!defined('DESK_HOME')) exit;
 if (!defined('DESK_RUNTIME')) {
 define('DESK_RUNTIME', true);
 define('DESK_REPO','efrgdgr0024345/DJI-mini-pro-5');
-define('DESK_VERSION','2.2.0');
+define('DESK_VERSION','2.3.0');
 define('DESK_MARK', <<<'MARK'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>

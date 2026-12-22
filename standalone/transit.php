@@ -104,9 +104,17 @@ final class TransitPlanner
         throw new \InvalidArgumentException('Could not connect routes around exclusions. Review or split these plots.');
     }
 
-    public function connect(array $plots): array
+    public function homeLegs(array $plot, array $home): array
     {
-        $last = null;
+        $routes = $plot['routes'];
+        $last = $routes[array_key_last($routes)];
+        return ['outbound'=>$this->link($home,$routes[0][0]),
+                'inbound'=>$this->link($last[array_key_last($last)],$home)];
+    }
+
+    public function connect(array $plots, ?array $home=null): array
+    {
+        $last = $home;
         $ordered = [];
         // Keep each plot together. Begin at the first imported run, then choose
         // the nearest remaining endpoint and reverse that run when appropriate.
@@ -135,7 +143,7 @@ final class TransitPlanner
                     check($this->blocker($line[$i-1],$line[$i])===null,
                         'Survey crosses an exclusion. Check overlapping plots.');
                 }
-                $transits[] = $last===null ? [] : $this->link($last,$line[0]);
+                $transits[] = (!$ordered && !$runs) ? [] : $this->link($last,$line[0]);
                 $runs[] = $line;
                 $last = $line[array_key_last($line)];
             } while ($plots[$active]['routes']);

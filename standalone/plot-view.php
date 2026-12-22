@@ -17,7 +17,7 @@ main{padding:28px 0}small{letter-spacing:.13em;text-transform:uppercase;font-wei
 h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,36px);letter-spacing:-.045em}h2{font-size:18px}
 button,input{font:inherit;padding:10px 14px;border-radius:9px;border:1px solid #b8cec5;color:inherit;background:white}
 button{cursor:pointer;font-weight:650}button:hover{background:#ecf6eb}button:disabled{opacity:.5;cursor:default}
-#export{color:white;background:#006455;border:0;padding:13px 22px}#export:hover{background:#004c42}
+#mission{color:white;background:#006455;border:0;padding:13px 22px}#mission:hover{background:#004c42}
 #status{margin:8px 0 20px;color:#466764}#status.error{color:#a52917}
 .workspace{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
 [hidden]{display:none!important}
@@ -34,18 +34,28 @@ form{justify-content:space-between}input{width:78px;padding:8px}form button{padd
 #plots span{display:block;font-size:13px;font-weight:400;color:#496860;overflow-wrap:anywhere}
 .note{color:#526c68;font-size:13px;margin-top:14px}#tiles{color:#8b4612}
 @media(max-width:780px){.workspace{grid-template-columns:1fr}.map{height:49vh;min-height:340px}aside{max-height:400px}header b{font-size:17px}main{padding:18px 0}.credit{font-size:10px}}
+.flight{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:white;border:1px solid #d4e0d8;border-radius:12px;margin-bottom:16px}
+.flight label{display:flex;gap:8px;align-items:center;font-size:14px}.flight input{width:85px}
+#launch[aria-pressed=true]{background:#ffe6b8}#missionStatus{flex-basis:100%;font-size:13px;color:#435f58}
+.legend u{color:#ffb34c;text-decoration:none}#map.picking{cursor:crosshair}
 </style></head>
 <body>
 <header><div><b><img width="36" height="36" src="loader.php?icon=mark" alt="">Survey Desk</b><a href="loader.php?app=1">Survey planner</a></div></header>
 <main>
 <div class="row"><div><small>BALMA · Route preview</small><h1>Vegetation surveys</h1></div>
-<button id="export" disabled>Export KML ↓</button></div>
+<div class="row"><button id="export" disabled>Export KML ↓</button>
+<button id="mission" disabled>DJI KMZ · Review ↓</button></div></div>
 <p id="status" role="status">Planning routes…</p>
+<div class="flight" id="flight" hidden>
+<button id="launch" aria-pressed="false">Set launch on map</button>
+<label>Height above takeoff (m) <input id="height" type="number" min="10" max="120" step="0.1" value="60" required></label>
+<label>Highest surface above takeoff (m) <input id="highest" type="number" min="0" max="110" step="0.1" placeholder="Required" required></label>
+<div id="missionStatus" role="status"></div></div>
 <div id="workspace" class="workspace" hidden>
 <div class="map">
 <canvas id="map" aria-label="Map of imported vegetation and survey routes"></canvas>
 <div class="controls"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit">Fit plots</button></div>
-<div class="legend"><i>▰ Vegetation</i> &nbsp; <b>━ Survey</b> &nbsp; <strong>┄ Transit</strong> &nbsp; ● Start &nbsp; <em>● Finish</em></div>
+<div class="legend"><i>▰ Vegetation</i> &nbsp; <b>━ Survey</b> &nbsp; <strong>┄ Transit</strong> &nbsp; <u>━ Launch / return</u> &nbsp; ● Start &nbsp; <em>● Last pass</em></div>
 <div class="credit">Esri World Imagery · Esri, Maxar, Earthstar Geographics</div>
 </div>
 <aside><h2>Route spacing</h2>
@@ -53,7 +63,7 @@ form{justify-content:space-between}input{width:78px;padding:8px}form button{padd
 <h2>Plots</h2><div id="plots"></div></aside>
 </div>
 <p id="tiles" role="status"></p>
-<p class="note">Review only. KML includes plot boundaries and ground tracks. Blue transits can leave vegetation boundaries. Only mapped polygon holes are excluded. Verify terrain, obstacles, airspace, battery and takeoff and return legs separately. No flight or camera commands.</p>
+<p class="note">Review only. KMZ uses a fixed height above takeoff, including transit and return to waypoint 0. Take off at the marked point. No automatic landing or shutter actions. KML shows an illustrative height above terrain. Verify obstacles, terrain, airspace, route limits, battery and failsafe settings before use. Only polygon holes are excluded.</p>
 </main>
 <script nonce="<?= $nonce ?>">
 const csrf = <?= json_encode($csrf, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
