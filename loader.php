@@ -72,6 +72,52 @@ if (!function_exists('deskRecord')) {
     }, E_WARNING | E_USER_WARNING);
 }
 
+if (!defined('DESK_SEAL')) {
+    define('DESK_SEAL','19fe2f30bc625c57bc733306b2a7fec0539a491e5c51fcf06c8784f6c2fd8987b46c4836f75a1bb80d9ac186539dbd8c85d4bb844181b7361792c746782ec78b');
+    define('DESK_PUBLIC','yhfaGD0IlGXEdJNJXQ2pjtZiP4ZNeem/zRIJra7o11U=');
+    function deskSealed(string $source): bool {
+        $normal = str_replace("define('DESK_SEAL','".DESK_SEAL."');", "define('DESK_SEAL','');", $source, $count);
+        return $count===1 && hash_equals(DESK_SEAL, hash('sha512',$normal));
+    }
+    function deskSigned(array $record): array {
+        $body = base64_decode($record['message']??'',true);
+        $sig = base64_decode($record['signature']??'',true);
+        if (!$body || strlen((string)$sig)!==64 ||
+            !sodium_crypto_sign_verify_detached($sig,$body,base64_decode(DESK_PUBLIC,true))) {
+            throw new RuntimeException('Verification failed. Use the matching official loader.php for this release.');
+        }
+        $data = json_decode($body,true,32,JSON_THROW_ON_ERROR);
+        if (($data['project']??null)!=='263261716/1503401948/main' || !isset($data['files']['loader.php'])) {
+            throw new RuntimeException('Wrong project or incomplete manifest.');
+        }
+        return $data;
+    }
+    function deskVerifyFolder(string $path): array {
+        if (is_link($path) || !is_file("$path/.manifest") || is_link("$path/.manifest")) {
+            throw new RuntimeException('Missing release manifest.');
+        }
+        $data = deskSigned(json_decode(file_get_contents("$path/.manifest"),true,32,JSON_THROW_ON_ERROR));
+        $missing = $data['files'];
+        $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path,FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST);
+        foreach ($items as $item) {
+            if ($item->isLink()) throw new RuntimeException('Linked release entry.');
+            if ($item->isDir()) continue;
+            $name = substr($item->getPathname(),strlen($path)+1);
+            if ($name==='.manifest') continue;
+            if (!$item->isFile() || !isset($missing[$name]) || !hash_equals($missing[$name],hash_file('sha512',$item->getPathname()))) {
+                throw new RuntimeException('Unexpected or modified release file.');
+            }
+            unset($missing[$name]);
+        }
+        if ($missing) throw new RuntimeException('Missing release files.');
+        return $data['files'];
+    }
+    if (defined('DESK_HOME')) deskStop(503,'BOOTSTRAP_UPDATE','Replace the public loader.php with the signed release loader.',__LINE__);
+    if (!deskSealed(file_get_contents(__FILE__))) deskStop(503,'LOADER_HASH','Replace loader.php with the unmodified download.',__LINE__);
+    if (!function_exists('sodium_crypto_sign_verify_detached')) deskStop(503,'SODIUM','Enable the PHP Sodium extension.',__LINE__);
+}
+
 if (!defined('DESK_HOME')) {
     $tls = !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off';
     $local = PHP_SAPI === 'cli-server' && in_array($_SERVER['REMOTE_ADDR'], ['127.0.0.1','::1'], true)
@@ -121,22 +167,21 @@ if (!defined('DESK_HOME')) {
             deskStop(503,'INVALID_RELEASE','Inspect the private release identifier.',__LINE__);
         }
         $release = $home.'/releases/'.$state['active'];
-        if (is_file($release.'/loader.php')) {
-            try {
-                require $release.'/loader.php';
-                return;
-            } catch (ParseError $error) {
-                deskStop(500,'RELEASE_PARSE','Check the active release and PHP version.', $error->getLine(),$error->getFile());
-            }
+        try {
+            deskVerifyFolder($release);
+        } catch (Throwable $problem) {
+            // Never execute legacy, unverified or damaged code. Keep the PIN and projects for repair.
+            deskRecord('RELEASE_INTEGRITY',__LINE__);
+            $release = '';
+            $repair = true;
         }
-        deskStop(503,'RELEASE_MISSING','Restore the active release from a private backup.',__LINE__);
     }
 }
 if (!defined('DESK_HOME')) exit;
 if (!defined('DESK_RUNTIME')) {
 define('DESK_RUNTIME', true);
 define('DESK_REPO','efrgdgr0024345/DJI-mini-pro-5');
-define('DESK_VERSION','1.1.1');
+define('DESK_VERSION','2.0.0');
 define('DESK_MARK', <<<'MARK'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
@@ -198,7 +243,7 @@ function deskGit(string $url, int $limit): string {
     $data = '';
     curl_setopt_array($ch, [
         CURLOPT_USERAGENT=>'SurveyDesk/'.DESK_VERSION, CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
-        CURLOPT_FOLLOWLOCATION=>false, CURLOPT_TIMEOUT=>35, CURLOPT_CONNECTTIMEOUT=>10,
+        CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_SSL_VERIFYHOST=>2, CURLOPT_FOLLOWLOCATION=>false, CURLOPT_TIMEOUT=>35, CURLOPT_CONNECTTIMEOUT=>10,
         CURLOPT_WRITEFUNCTION=>static function($ch,$part) use (&$data,$limit) {
             if (strlen($data)+strlen($part)>$limit) return 0;
             $data .= $part;
@@ -219,22 +264,21 @@ function deskRemote(): array {
     $head = json_decode(deskGit($base.'/commits/main', 4000000),true);
     $sha = $head['sha'] ?? '';
     deskCheck((bool)preg_match('/^[a-f0-9]{40}$/D',$sha), 'Invalid GitHub revision.');
-    $treeId = $head['commit']['tree']['sha']??'';
-    deskCheck((bool)preg_match('/^[a-f0-9]{40}$/D',$treeId),'Invalid GitHub tree identifier.');
-    $tree = json_decode(deskGit("$base/git/trees/$treeId?recursive=1", 2000000),true);
-    deskCheck(($tree['truncated'] ?? true) === false && ($tree['sha'] ?? '') === ($head['commit']['tree']['sha'] ?? null), 'Incomplete GitHub tree.');
-    $files = [];
-    foreach ($tree['tree'] as $entry) {
-        if (!deskTracked($entry['path'])) continue;
-        deskCheck(in_array($entry['mode'],['100644','100755'],true) && $entry['type']==='blob' &&
-            $entry['size'] <= 3000000, 'Unsupported release entry.');
-        $files[$entry['path']] = $entry['sha'];
-    }
-    deskCheck(!array_diff(DESK_REQUIRED,array_keys($files)), 'This GitHub revision lacks required Survey Desk files.');
-    return compact('sha','files');
+    $runs = json_decode(deskGit($base.'/actions/workflows/460544738/runs?branch=main&event=push&per_page=1',500000),true);
+    $run = $runs['workflow_runs'][0]??[];
+    deskCheck(($run['repository']['id']??0)===1503401948 && ($run['repository']['owner']['id']??0)===263261716 &&
+        ($run['workflow_id']??0)===460544738 && ($run['head_branch']??'')==='main' && ($run['event']??'')==='push' &&
+        ($run['head_sha']??'')===$sha && ($run['conclusion']??'')==='success',
+        'GitHub checks for this revision have not passed. Retry after the main workflow succeeds.');
+    $record = json_decode(deskGit("https://raw.githubusercontent.com/".DESK_REPO."/$sha/release.json",500000),true,32,JSON_THROW_ON_ERROR);
+    $data = deskSigned($record);
+    $files = $data['files'];
+    foreach ($files as $file=>$digest) deskCheck(deskTracked($file) && preg_match('/^[a-f0-9]{128}$/D',$digest),'Invalid release path or digest.');
+    deskCheck(!array_diff(DESK_REQUIRED,array_keys($files)), 'Incomplete release.');
+    return ['sha'=>$sha,'files'=>$files,'record'=>$record,'other'=>$data['other']];
 }
 function deskChanges(array $remote, string $release): array {
-    $old = $release && is_file($release.'/.manifest') ? json_decode(file_get_contents($release.'/.manifest'),true) : [];
+    $old = $release && is_file($release.'/.manifest') ? deskVerifyFolder($release) : [];
     $changes = ['added'=>[], 'changed'=>[], 'removed'=>array_values(array_diff(array_keys($old),array_keys($remote['files'])))];
     foreach ($remote['files'] as $path=>$hash) {
         if (!isset($old[$path])) $changes['added'][] = $path;
@@ -244,7 +288,7 @@ function deskChanges(array $remote, string $release): array {
     return $changes;
 }
 function deskHash(string $data): string {
-    return sha1("blob ".strlen($data)."\0".$data);
+    return hash('sha512',$data);
 }
 function deskStage(array $remote): string {
     $sha = $remote['sha'];
@@ -258,6 +302,10 @@ function deskStage(array $remote): string {
         $zip = new ZipArchive();
         deskCheck($zip->open($tmp)===true,'Invalid release archive.');
         $prefix = basename(DESK_REPO)."-$sha/";
+        foreach ($remote['other'] as $path=>$digest) {
+            $bytes = $zip->getFromName($prefix.$path,16000000);
+            deskCheck(is_string($bytes) && deskHash($bytes)===$digest,'Project integrity failure.');
+        }
         // Never extract a path chosen by the ZIP. Only read exact regular files from the Git tree.
         foreach ($remote['files'] as $name=>$hash) {
             $content = $zip->getFromName($prefix.$name,3000001);
@@ -269,7 +317,7 @@ function deskStage(array $remote): string {
                 deskHash(file_get_contents($file))===$hash,'Release write verification failed.');
         }
         $zip->close();
-        deskSave($dir.'/.manifest',$remote['files']);
+        deskSave($dir.'/.manifest',$remote['record']);
         return $id;
     } finally {
         if (is_file($tmp)) unlink($tmp);
@@ -288,14 +336,13 @@ function deskBackup(string $release, bool $projects): string {
     $file = DESK_HOME.'/backups/'.$name;
     $zip = new ZipArchive();
     deskCheck($zip->open($file.'.tmp',ZipArchive::CREATE|ZipArchive::EXCL)===true,'Backup creation failed.');
-    deskPack($release,'release/',$zip);
+    if ($release) deskPack($release,'release/',$zip);
     if ($projects) deskPack(DESK_HOME.'/projects','projects/',$zip);
     deskCheck($zip->close() && rename($file.'.tmp',$file),'Backup failed. Check available storage.');
     return $name;
 }
 function deskDemo(string $release): string {
-    $file = $release.'/survey-desk.pyz';
-    if (is_file($file)) return $file;
+    $file = DESK_HOME.'/survey-desk.pyz';
     $zip = new ZipArchive();
     deskCheck($zip->open($file.'.tmp',ZipArchive::CREATE|ZipArchive::OVERWRITE)===true,'Packaging failed.');
     $zip->addFromString('__main__.py',"import sys\nsys.argv.append('--demo')\nfrom desktop.server import main\nmain()\n");
@@ -340,15 +387,12 @@ function deskSignin(string $pin, bool $admin, bool $setup): void {
     session_regenerate_id(true);
     $_SESSION=['csrf'=>bin2hex(random_bytes(24)), 'seen'=>time(), 'admin'=>$admin, 'epoch'=>$auth['epoch']??0];
 }
-function deskSwitch(string $id, array $state): void {
+function deskSwitch(string $id, array $state, bool $repair=false): void {
     $path = DESK_HOME.'/releases/'.$id;
-    $manifest = json_decode(file_get_contents($path.'/.manifest'),true,32,JSON_THROW_ON_ERROR);
+    deskCheck((bool)preg_match('/^[a-f0-9]{40}-[a-f0-9]{12}$/D',$id),'Invalid revision.');
+    $manifest = deskVerifyFolder($path);
     deskCheck(!array_diff(DESK_REQUIRED,array_keys($manifest)), 'Incomplete release.');
-    foreach ($manifest as $file=>$hash) {
-        deskCheck(deskTracked($file) && is_file("$path/$file") && !is_link("$path/$file") &&
-            deskHash(file_get_contents("$path/$file"))===$hash,'Release integrity check failed.');
-    }
-    deskSave(DESK_HOME.'/active.json',['active'=>$id,'previous'=>$state['active']??null]);
+    deskSave(DESK_HOME.'/active.json',['active'=>$id,'previous'=>$repair ? null : ($state['active']??null)]);
 }
 function deskForm(string $action,string $label,string $extra=''): string {
     return '<form method="post" action="loader.php"><input type="hidden" name="csrf" value="'.deskEscape($_SESSION['csrf']).
@@ -481,7 +525,11 @@ if ($post) {
                     }
                     $next=deskStage($remote);
                     if ($release) deskBackup($release,true);
-                    deskSwitch($next,$state);
+                    elseif (!empty($repair)) {
+                        // Preserve projects without copying unverified executable files into the backup.
+                        deskBackup('',true);
+                    }
+                    deskSwitch($next,$state,!empty($repair));
                     unset($_SESSION['check']);
                     $notice='Installed verified revision '.substr($remote['sha'],0,10).'.';
                 }
@@ -587,9 +635,9 @@ output{display:block;font-weight:bold;margin:12px 0}a{color:#006455}progress{acc
 <?php foreach ($check['changes'] as $kind=>$names) foreach ($names as $name) echo '<div>'.deskEscape("$kind · $name").'</div>'; ?>
 </details>
 <?php endif ?>
-<p>Updates verify the release and back up existing projects. Rollback switches code only.</p>
+<p><?php if (!empty($repair)): ?>Unverified release disabled. Select Install to restore signed code. Your PIN and projects are retained.<?php elseif ($release): ?>Ed25519 signature and SHA-512 file checks passed.<?php endif ?></p>
 <div class="flex"><?= deskForm('check','Check GitHub') ?><?= deskForm('install',$release?'Update':'Install') ?>
-<?php if (!empty($state['previous'])) echo deskForm('rollback','Roll back to '.substr($state['previous'],0,10)); ?></div>
+<?php if ($release && !empty($state['previous'])) echo deskForm('rollback','Roll back to '.substr($state['previous'],0,10)); ?></div>
 </section>
 <?php if ($release): ?>
 <div class="grid"><section><h2>Desktop companion</h2><p>Run the portable simulator with Python 3.10 or later. No controller is needed.</p>

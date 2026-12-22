@@ -18,9 +18,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y php-cli php-zip php-xml php-curl python3-gdal python3-numpy python3-pil python3-requests
           python3 -m venv "$RUNNER_TEMP/browser"
-          "$RUNNER_TEMP/browser/bin/python" -m pip install playwright
+          "$RUNNER_TEMP/browser/bin/python" -m pip install playwright cryptography detect-secrets bandit pip-audit
           echo "$RUNNER_TEMP/browser/bin" >> "$GITHUB_PATH"
           echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Release integrity and security checks
+        run: |
+          python3 ci/release.py
+          python3 ci/security.py
+          bandit -r -ll -q .
+          python3 -m pip freeze | grep -Ei "^(cryptography|cffi|pycparser)==" > "$RUNNER_TEMP/release-deps.txt"
+          pip-audit --disable-pip --no-deps -r "$RUNNER_TEMP/release-deps.txt"
       - run: ci/check.sh
   windows-simulator:
     strategy:

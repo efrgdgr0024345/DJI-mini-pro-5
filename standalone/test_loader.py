@@ -14,7 +14,10 @@ import zipfile
 
 from playwright.sync_api import sync_playwright, expect
 
+from ci.release import Ed25519PrivateKey, WORKFLOW, checkout, manifest, seal
 from .test_ui import exercise
+
+TEST_KEY = Ed25519PrivateKey.generate()
 from .worker import Client, APIError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,25 +28,22 @@ def mock_release(home, version, broken=False):
     source = (ROOT/'loader.php').read_text()
     source = source.replace("    $ch = curl_init($url);", """    $mock = dirname(DESK_HOME);
     if (str_contains($url,'/commits/')) return file_get_contents("$mock/commit");
-    if (str_contains($url,'/trees/')) return file_get_contents("$mock/tree");
+    if (str_contains($url,'/actions/')) return file_get_contents("$mock/runs");
+    if (str_contains($url,'/release.json')) return file_get_contents("$mock/record");
     return file_get_contents("$mock/release.zip");""")
-    source = source.replace("define('DESK_VERSION','1.1.1')",f"define('DESK_VERSION','{version}')")
+    source = seal(source.replace("define('DESK_VERSION','2.0.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
     sha = hashlib.sha256(version.encode()).hexdigest()[:40]
-    entries = []
+    entries = checkout()
+    entries['loader.php'] = source.encode()
+    (home/'record').write_text(manifest(entries,TEST_KEY))
     with zipfile.ZipFile(home/'release.zip','w') as z:
-        for folder in ['bal','contracts','controller','desktop','planner','processing','standalone']:
-            for path in (ROOT/folder).rglob('*'):
-                if path.is_file() and '__pycache__' not in path.parts:
-                    entries.append((path.relative_to(ROOT).as_posix(),path.read_bytes()))
-        entries.append(('loader.php',source.encode()))
-        for name, content in entries:
+        for name, content in entries.items():
             z.writestr(f'DJI-mini-pro-5-{sha}/{name}',b'corrupt' if broken and name=='planner/plan.php' else content)
         z.writestr('../../escaped.php',b'ignored')
-    tree = [{'path':name,'mode':'100644','type':'blob','size':len(content),
-             'sha':hashlib.sha1(f'blob {len(content)}\0'.encode()+content, usedforsecurity=False).hexdigest()}
-            for name,content in entries]
-    (home/'commit').write_text(json.dumps({'sha':sha,'commit':{'tree':{'sha':sha}}}))
-    (home/'tree').write_text(json.dumps({'sha':sha,'tree':tree,'truncated':False}))
+    (home/'commit').write_text(json.dumps({'sha':sha}))
+    run = dict(repository=dict(id=1503401948,owner=dict(id=263261716)),workflow_id=460544738,
+               event='push',head_branch='main',head_sha=sha,conclusion='success')
+    (home/'runs').write_text(json.dumps(dict(workflow_runs=[run])))
     return source
 
 
@@ -84,6 +84,8 @@ def test_site(home, url, live):
         for label in ('Download simulator','Download worker ZIP'):
             with page.expect_download() as event:
                 click(label)
+            if live and label=='Download worker ZIP':
+                subprocess.run([sys.executable,'ci/release.py',str(event.value.path())],check=True)
             with zipfile.ZipFile(event.value.path()) as z:
                 assert z.testzip() is None
                 assert 'desktop/icons.json' in z.namelist()
@@ -121,7 +123,18 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
-            mock_release(home,'1.1.2',broken=True)
+            mock_release(home,'2.0.1',broken=True)
+            runs = (home/'runs').read_text()
+            for wrong in (runs.replace('success','failure'),runs.replace('1503401948','123')):
+                (home/'runs').write_text(wrong)
+                click('Update')
+                expect(page.locator('.notice')).to_contain_text('have not passed')
+            (home/'runs').write_text(runs)
+            record = (home/'record').read_text()
+            (home/'record').write_text(record.replace('"signature": "', '"signature": "XX'))
+            click('Update')
+            expect(page.locator('.notice')).to_contain_text('Verification failed')
+            (home/'record').write_text(record)
             click('Update')
             expect(page.locator('.notice')).to_contain_text('Verification failed')
             with page.expect_download() as diagnostic:
@@ -129,14 +142,26 @@ def test_site(home, url, live):
             log = Path(diagnostic.value.path()).read_text()
             assert 'INSTALL_RUNTIMEEXCEPTION' in log and pin not in log and token not in log
             assert client.load(pid)['state']=='published'
-            mock_release(home,'1.1.2')
+            mock_release(home,'2.0.1')
             click('Check GitHub')
             expect(page.locator('details').first).to_contain_text('loader.php')
             click('Update')
-            expect(page.locator('body')).to_contain_text('Loader 1.1.2')
+            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.0.1').hexdigest()[:10])
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 1.1.1')
+            expect(page.locator('body')).to_contain_text('Loader 2.0.0')
+            assert client.load(pid)['state']=='published'
+            active = next(home.glob('*/active.json'))
+            folder = active.parent/'releases'/json.loads(active.read_text())['active']
+            extra = folder/'unapproved.php'
+            extra.write_text('<?php exit;')
+            page.goto(url)
+            expect(page.locator('body')).to_contain_text('Unverified release disabled')
+            extra.unlink()
+            (folder/'standalone/app.php').write_text('<?php exit;')
+            page.goto(url+'?app=1')
+            expect(page.locator('body')).to_contain_text('Unverified release disabled')
+            click('Install')
             assert client.load(pid)['state']=='published'
         page.get_by_text('Set an optional API PIN').click()
         api_pin='9'+pin
@@ -176,7 +201,7 @@ def main():
         home = Path(tmp)
         web = home/'public'
         web.mkdir()
-        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'1.1.1')
+        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.0.0')
         (web/'loader.php').write_text(source)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))

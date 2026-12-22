@@ -90,17 +90,19 @@ class StartupTests(unittest.TestCase):
         self.assertIn('INVALID_STATE',(self.home/'survey-desk-error.log').read_text())
         self.assertEqual(list(self.web.iterdir()),[self.web/'loader.php'])
 
-    def test_invalid_installed_code_logs_actual_line(self):
+    def test_unsigned_code_is_disabled_before_execution(self):
         release = 'f'*40+'-'+'0'*12
         folder = self.home/'releases'/release
         folder.mkdir(parents=True)
         (self.home/'active.json').write_text(json.dumps({'active':release}))
         (folder/'loader.php').write_text('<?php\n'+'\n'*30+'}\n')
         with self.host() as url:
-            self.assertIn('RELEASE_PARSE',self.fetch(url+'loader.php',500))
+            self.assertIn('Set your PIN',self.fetch(url+'loader.php',200))
         log = (self.home/'survey-desk-error.log').read_text()
-        self.assertIn('RELEASE_PARSE',log)
-        self.assertIn('line=32',log)
+        self.assertIn('RELEASE_INTEGRITY',log)
+        (self.web/'loader.php').write_bytes((self.web/'loader.php').read_bytes()+b' ')
+        with self.host() as url:
+            self.assertIn('LOADER_HASH',self.fetch(url+'loader.php',503))
 
     def test_public_syntax_checker(self):
         shutil.copy(Path(__file__).with_name('check-loader.php'), self.web)
