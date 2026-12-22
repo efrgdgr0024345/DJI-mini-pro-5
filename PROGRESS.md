@@ -53,3 +53,7 @@ Added an authenticated plot preview API and map with KML export. Cross-site brow
 ## Survey Desk 2.2 · Transit preview
 
 Connected the BALMA survey runs and plots in the authenticated preview and KML. Synthetic tests cover ordering, endpoint continuity, exclusion detours, blocked paths and single-plot exports. Physical flight, clearances and capture timing remain unverified.
+
+## Survey Desk 2.3 · Native waypoint review
+
+Added an owner-only KMZ review export, planned launch and return legs and elevated KML visualisation. Compared a generated synthetic mission against the local reference without copying identifiers or locations. Tests cover positive height, entered margin, launch, route order, XML structure, ZIP members and matching browser preview coordinates. No aircraft, DJI Fly import or live host was tested.

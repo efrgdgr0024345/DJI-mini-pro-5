@@ -31,3 +31,7 @@ Use a single public PHP bootstrap and authenticated dispatch into a private vers
 ### BALMA transit legs
 
 Vegetation outlines describe survey targets. Transit legs may cross their outer boundaries, while all interior rings are treated as excluded throughout a plan. Use one ordered set of legs for drawing, distance estimates and KML. Keep transit distinct from survey coverage. Surface elevations and canopy heights require independent observations and a compatible bare-earth model. Never infer clearance from plot classification.
+
+### Native waypoint review format
+
+Reviewed a private exported KMZ locally. Keep the source archive, waypoint coordinates and controller thumbnails out of the repository. Use the inner two-member KMZ layout and takeoff-relative WPML height reference. Derive headings from the route, keep every leg airborne at one entered height and request straight legs with stops to avoid deliberately smoothing across boundaries. Use a nadir gimbal target for mapping. No shutter actions were present in the reference. The sample's varying heights and headings are site-specific. Firmware interpretation, first climb and actual terrain clearance require independent pilot verification.

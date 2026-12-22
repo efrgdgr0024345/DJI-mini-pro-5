@@ -94,6 +94,34 @@ require getenv('TEST_MODULE');
                         dict(plots=[dict(number=7,geometry=dict(type='Polygon',coordinates=[second[:-1]]))])]:
             self.denied('INVALID_PLOTS', self.client._request, 'plots', data={**body,**changes})
 
+    def test_waypoint_archive(self):
+        import io
+        import re
+        import zipfile
+        ring = [[147,-35],[147.001,-35],[147.001,-34.9995],[147,-34.9995],[147,-35]]
+        body = dict(version=1, spacing=10, height=64, highest=28, launch=[147,-35.001],
+                    basemap='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                    plots=[dict(number=1,geometry=dict(type='Polygon',coordinates=[ring]))])
+        for invalid in [dict(launch=None),dict(launch=[148,-34]),dict(height=0),dict(highest=60),
+                        dict(highest=None),dict(selection=4)]:
+            self.denied('INVALID_PLOTS',self.client._request,'mission',data={**body,**invalid},raw=True)
+        raw = self.client._request('mission',data=body,raw=True)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            self.assertEqual(z.namelist(),['wpmz/template.kml','wpmz/waylines.wpml'])
+            self.assertNotIn(b'<Placemark>',z.read('wpmz/template.kml'))
+            route=z.read('wpmz/waylines.wpml').decode()
+        self.assertIn('http://www.uav.com/wpmz/1.0.2',route)
+        self.assertIn('relativeToStartPoint',route)
+        self.assertIn('gotoFirstWaypoint',route)
+        self.assertNotIn('takePhoto',route)
+        self.assertEqual(re.findall(r'<wpml:index>([0-9]+)<',route),list(map(str,range(13))))
+        self.assertEqual(route.count('<wpml:executeHeight>64</wpml:executeHeight>'),13)
+        self.assertEqual(route.count('<wpml:waypointSpeed>4</wpml:waypointSpeed>'),13)
+        self.assertEqual(route.count('<wpml:gimbalPitchRotateAngle>-90<'),13)
+        self.assertEqual(route.count('<wpml:actionTriggerType>reachPoint<'),13)
+        self.assertEqual(route.count('<Placemark>'),13)
+        self.assertIn('<coordinates>147,-35.001</coordinates>',route)
+
     def test_transit(self):
         # Two short runs on opposite sides of a hole must take a detour.
         def rectangle(x,y,w,h):

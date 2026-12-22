@@ -31,7 +31,7 @@ def mock_release(home, version, broken=False):
     if (str_contains($url,'/actions/')) return file_get_contents("$mock/runs");
     if (str_contains($url,'/release.json')) return file_get_contents("$mock/record");
     return file_get_contents("$mock/release.zip");""")
-    source = seal(source.replace("define('DESK_VERSION','2.2.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
+    source = seal(source.replace("define('DESK_VERSION','2.3.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
     sha = hashlib.sha256(version.encode()).hexdigest()[:40]
     entries = checkout()
     entries['loader.php'] = source.encode()
@@ -78,7 +78,7 @@ def check_plots(page, url, pin):
         if count==1:
             page.get_by_role('button',name='Plot 8').click()
             page.fill('#spacing','8')
-            page.get_by_text('Replan').click()
+            page.get_by_role('button',name='Replan',exact=True).click()
             expect(page.locator('#status')).to_contain_text('8 m spacing')
         with page.expect_download() as event:
             page.locator('#export').click()
@@ -98,6 +98,31 @@ def check_plots(page, url, pin):
                 !doc.querySelector('parsererror') && folders.length===count &&
                 folders.every(f=>f.querySelector('LineString')) && !!doc.querySelector('innerBoundaryIs');
         }""",[xml,count])
+    expect(page.locator('#mission')).to_be_disabled()
+    page.locator('#launch').click()
+    page.locator('#map').click(position={'x':90,'y':140})
+    expect(page.locator('#missionStatus')).to_contain_text('highest terrain')
+    page.fill('#highest','58')
+    expect(page.locator('#mission')).to_be_disabled()
+    page.fill('#highest','25')
+    expect(page.locator('#mission')).to_be_enabled()
+    page.once('dialog',lambda dialog:dialog.accept())
+    with page.expect_download() as mission:
+        page.locator('#mission').click()
+    with zipfile.ZipFile(mission.value.path()) as z:
+        route = z.read('wpmz/waylines.wpml').decode()
+    with page.expect_download() as preview:
+        page.locator('#export').click()
+    kml=Path(preview.value.path()).read_text()
+    assert page.evaluate("""([wpml,kml])=>{
+        const parse=text=>new DOMParser().parseFromString(text,'application/xml');
+        const mission=parse(wpml), preview=parse(kml);
+        const points=[...mission.querySelectorAll('Point coordinates')].map(c=>c.textContent.split(',').map(Number));
+        const chain=preview.querySelector('Document > Placemark coordinates').textContent.split(' ').map(c=>c.split(',').map(Number));
+        return points.length>2 && chain.length===points.length+1 &&
+          [...mission.getElementsByTagNameNS('*','executeHeight')].every(h=>Number(h.textContent)===60) &&
+          chain.every(([x,y,z],i)=>z===60 && Math.hypot(x-points[i%points.length][0],y-points[i%points.length][1])<1e-8);
+    }""",[route,kml])
     page.goto(url)
     page.get_by_text('Sign out').click()
 
@@ -169,7 +194,7 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
-            mock_release(home,'2.2.1',broken=True)
+            mock_release(home,'2.3.1',broken=True)
             runs = (home/'runs').read_text()
             for wrong in (runs.replace('success','failure'),runs.replace('1503401948','123')):
                 (home/'runs').write_text(wrong)
@@ -188,14 +213,14 @@ def test_site(home, url, live):
             log = Path(diagnostic.value.path()).read_text()
             assert 'INSTALL_RUNTIMEEXCEPTION' in log and pin not in log and token not in log
             assert client.load(pid)['state']=='published'
-            mock_release(home,'2.2.1')
+            mock_release(home,'2.3.1')
             click('Check GitHub')
             expect(page.locator('details').first).to_contain_text('loader.php')
             click('Update')
-            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.2.1').hexdigest()[:10])
+            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.3.1').hexdigest()[:10])
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 2.2.0')
+            expect(page.locator('body')).to_contain_text('Loader 2.3.0')
             assert client.load(pid)['state']=='published'
             active = next(home.glob('*/active.json'))
             folder = active.parent/'releases'/json.loads(active.read_text())['active']
@@ -248,7 +273,7 @@ def main():
         home = Path(tmp)
         web = home/'public'
         web.mkdir()
-        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.2.0')
+        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.3.0')
         (web/'loader.php').write_text(source)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))

@@ -11,7 +11,7 @@ function feature(string $kind, string $type, array $coordinates, array $properti
 }
 
 // Store with a fixed timestamp so a retry produces the same digest.
-function kmz(array $entries, string $dir): string
+function kmz(array $entries, string $dir, int $compression=\ZipArchive::CM_STORE): string
 {
     $path = tempnam($dir,'kmz');
     check($path !== false, 'Cannot stage KMZ');
@@ -20,7 +20,7 @@ function kmz(array $entries, string $dir): string
         check($zip->open($path, \ZipArchive::OVERWRITE) === true, 'Cannot open KMZ');
         foreach ($entries as $name=>$content) {
             check($zip->addFromString($name,$content)
-                && $zip->setCompressionName($name, \ZipArchive::CM_STORE)
+                && $zip->setCompressionName($name, $compression)
                 && $zip->setMtimeName($name, 946684800), 'Cannot create KMZ member');
         }
         check($zip->close(), 'Cannot finalise KMZ');
