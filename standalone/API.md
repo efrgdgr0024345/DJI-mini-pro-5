@@ -96,3 +96,11 @@ try {
 ```
 
 For an existing boundary use `$client->create($name, ['survey'=>$survey])` with the complete v1 request. Keep the application-specific assessment and revision mapping on your server. When polling with a new session, first enforce the calling user's access to the associated assessment, then verify the returned identity and revision before using `$client->published($surveyProjectId)`. That call returns verified PNG bytes after approval. Do not put a PIN into frontend JavaScript.
+
+## BALMA plot preview (2.1)
+
+BALMA opens a new tab by posting a form field named `survey` to `loader.php?app=1&balma=receive`. This unauthenticated bridge only moves inert JSON into the new tab. No CORS access or project write is granted. The tab reads it once within 30 minutes, after owner sign-in. Reopen from BALMA to resend or refresh. The authenticated planner sends a JSON POST to `loader.php?api=v1&action=plots` with its existing CSRF header. The owner browser session is required.
+
+Supply version 1, basemap equal to the BALMA Esri World Imagery URL template, optional integer spacing (3–100 metres, default 12), and plots. Each plot has a positive integer number, optional classification and a WGS84 GeoJSON Polygon or MultiPolygon geometry. The bridge accepts up to 1 MiB, 100 plots, 1,536 vertices per polygon, 10,000 overall, within 2 km of the first vertex. The API rejects the entire request on invalid geometry. Up to 3,000 passes may be planned.
+
+Each output plot contains polygons and ordered routes as longitude/latitude arrays with no inferred transit between lines. The browser displays the same Esri tile service, fits the plot extent, and exports KML 2.2 boundaries and clamped ground tracks. A tile outage leaves vector planning available. This preview is transient and does not create a project, assign a takeoff point, check airspace or generate executable missions.

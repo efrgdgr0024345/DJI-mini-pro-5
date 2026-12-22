@@ -90,7 +90,7 @@ function validateTopology(array $rings): void
     }
 }
 
-function project(array $survey): array
+function project(array $survey, int $vertexLimit=512): array
 {
     $origin = $survey['takeoff'] ?? [];
     check(is_array($origin) && array_is_list($origin) && count($origin) === 3, 'Expected takeoff lon,lat,AHD');
@@ -109,7 +109,7 @@ function project(array $survey): array
         check(is_array($ring) && array_is_list($ring), 'Expected ring');
         $row = [];
         foreach ($ring as $p) {
-            check(++$vertices <= 512 && is_array($p) && array_is_list($p) && count($p) === 2, 'Expected <=512 lon,lat vertices');
+            check(++$vertices <= $vertexLimit && is_array($p) && array_is_list($p) && count($p) === 2, "Expected <=$vertexLimit lon,lat vertices");
             $x = (number($p[0],-180,180)-$lon)*$east;
             $y = (number($p[1],-80,80)-$lat)*$north;
             check(hypot($x,$y) <= 2000, 'Synthetic site exceeds 2 km radius');

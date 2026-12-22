@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+if (!defined('STANDALONE_AUTHORIZED') || !STANDALONE_AUTHORIZED) exit;
+?>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vegetation routes · Survey Desk</title>
+<?= $iconLinks ?>
+<style nonce="<?= $nonce ?>">
+*{box-sizing:border-box}body{margin:0;background:#f2f5f0;color:#123c3c;font:15px/1.45 system-ui,sans-serif}
+header{color:white;background:#123c3c}header div,main{width:min(1400px,94%);margin:auto}
+header div,header b,.row,form,.controls{display:flex;align-items:center;gap:10px}
+header div,.row{justify-content:space-between;flex-wrap:wrap}header div{min-height:64px}
+header b{font-size:20px;letter-spacing:-.04em}a{color:#cef4b3;text-decoration:none}
+main{padding:28px 0}small{letter-spacing:.13em;text-transform:uppercase;font-weight:700;color:#42665c}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,36px);letter-spacing:-.045em}h2{font-size:18px}
+button,input{font:inherit;padding:10px 14px;border-radius:9px;border:1px solid #b8cec5;color:inherit;background:white}
+button{cursor:pointer;font-weight:650}button:hover{background:#ecf6eb}button:disabled{opacity:.5;cursor:default}
+#export{color:white;background:#006455;border:0;padding:13px 22px}#export:hover{background:#004c42}
+#status{margin:8px 0 20px;color:#466764}#status.error{color:#a52917}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+[hidden]{display:none!important}
+.map,aside{background:white;border-radius:16px;border:1px solid #d4e0d8;overflow:hidden}
+.map{position:relative;background:#233f40;min-height:480px;height:65vh;max-height:820px}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.controls{position:absolute;top:14px;left:14px;gap:5px}.controls button{padding:7px 13px}
+.credit,.legend{position:absolute;background:#102e30ed;color:white;padding:5px 10px;font-size:12px;pointer-events:none}
+.credit{right:0;bottom:0}.legend{bottom:28px;left:14px;border-radius:6px}.legend b{color:#ffdd67}.legend i{color:#83ffc6;font-style:normal}
+aside{padding:18px;display:flex;flex-direction:column;gap:14px;max-height:min(820px,max(65vh,480px))}
+form{justify-content:space-between}input{width:78px;padding:8px}form button{padding:8px 12px}
+#plots{overflow:auto;min-height:85px}#plots button{display:block;text-align:left;width:100%;margin-bottom:6px}
+#plots button[aria-pressed=true]{border-color:#006455;background:#e3f5e8}
+#plots span{display:block;font-size:13px;font-weight:400;color:#496860;overflow-wrap:anywhere}
+.note{color:#526c68;font-size:13px;margin-top:14px}#tiles{color:#8b4612}
+@media(max-width:780px){.workspace{grid-template-columns:1fr}.map{height:49vh;min-height:340px}aside{max-height:400px}header b{font-size:17px}main{padding:18px 0}.credit{font-size:10px}}
+</style></head>
+<body>
+<header><div><b><img width="36" height="36" src="loader.php?icon=mark" alt="">Survey Desk</b><a href="loader.php?app=1">Survey planner</a></div></header>
+<main>
+<div class="row"><div><small>BALMA · Route preview</small><h1>Vegetation surveys</h1></div>
+<button id="export" disabled>Export KML ↓</button></div>
+<p id="status" role="status">Planning routes…</p>
+<div id="workspace" class="workspace" hidden>
+<div class="map">
+<canvas id="map" aria-label="Map of imported vegetation and survey routes"></canvas>
+<div class="controls"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit">Fit plots</button></div>
+<div class="legend"><i>▰ Vegetation</i> &nbsp; <b>━ Route</b> &nbsp; ● Start</div>
+<div class="credit">Esri World Imagery · Esri, Maxar, Earthstar Geographics</div>
+</div>
+<aside><h2>Route spacing</h2>
+<form id="options"><label><input id="spacing" type="number" min="3" max="100" value="12" required> metres</label><button>Replan</button></form>
+<h2>Plots</h2><div id="plots"></div></aside>
+</div>
+<p id="tiles" role="status"></p>
+<p class="note">Review only. KML includes plot boundaries and ground tracks. Separate segments have no planned connection. Check terrain, obstacles, airspace and safe transitions before flight.</p>
+</main>
+<script nonce="<?= $nonce ?>">
+const csrf = <?= json_encode($csrf, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+<?php readfile(__DIR__.'/plot-view.js'); ?>
+</script></body></html>

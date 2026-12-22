@@ -70,6 +70,30 @@ require getenv('TEST_MODULE');
             func(*args, **kwargs)
         self.assertEqual(err.exception.code, code)
 
+    def test_plots(self):
+        geometry = json.loads((ROOT / 'contracts/survey.json').read_text())['geometry']
+        second = [[147.004,-35],[147.0041,-35],[147.0041,-34.99995],
+                  [147.004,-34.99995],[147.004,-35]]
+        body = dict(version=1, spacing=10,
+                    basemap='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                    plots=[dict(number=3,geometry=dict(type='MultiPolygon',
+                                coordinates=[geometry['coordinates'],[second]]))])
+        preview = self.client._request('plots',data=body)
+        self.assertFalse(preview['flight_ready'])
+        self.assertEqual(self.client.list(), [])
+        runs = preview['plots'][0]['routes']
+        self.assertGreater(len(runs),2)
+        self.assertEqual(len(runs[-1]),2)
+        for route in runs:
+            for (x,y),(u,v) in zip(route,route[1:]):
+                for step in range(41):
+                    a,b = x+(u-x)*step/40, y+(v-y)*step/40
+                    self.assertFalse(147.0006<a<147.001 and -34.9994<b<-34.999)
+                    self.assertFalse(147.003<a<147.004)
+        for changes in [dict(plots=[]),dict(spacing=0),dict(basemap='https://example.org'),
+                        dict(plots=[dict(number=7,geometry=dict(type='Polygon',coordinates=[second[:-1]]))])]:
+            self.denied('INVALID_PLOTS', self.client._request, 'plots', data={**body,**changes})
+
     def test_plan(self):
         api = self.client
         self.denied("INVALID_PLAN", api.create, "Low", altitude_m=5)
