@@ -94,6 +94,37 @@ require getenv('TEST_MODULE');
                         dict(plots=[dict(number=7,geometry=dict(type='Polygon',coordinates=[second[:-1]]))])]:
             self.denied('INVALID_PLOTS', self.client._request, 'plots', data={**body,**changes})
 
+    def test_transit(self):
+        # Two short runs on opposite sides of a hole must take a detour.
+        def rectangle(x,y,w,h):
+            return [[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]
+        def plot(n,*rings):
+            return dict(number=n,geometry=dict(type='Polygon',coordinates=rings))
+        body=dict(version=1,spacing=100,
+                  basemap='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                  plots=[plot(1,rectangle(147,-35,.001,.0005),rectangle(147.0004,-34.9999,.0002,.0003)),
+                         plot(2,rectangle(147.005,-35,.001,.0005)),
+                         plot(3,rectangle(147.002,-35,.001,.0005))])
+        plots=self.client._request('plots',data=body)['plots']
+        self.assertEqual([p['number'] for p in plots],[1,3,2])
+        self.assertGreater(len(plots[0]['transits'][1]),2)
+        end=None
+        for p in plots:
+            self.assertEqual(len(p['transits']),len(p['routes']))
+            for bridge,run in zip(p['transits'],p['routes']):
+                if end is None:
+                    self.assertEqual(bridge,[])
+                else:
+                    self.assertEqual(bridge[0],end)
+                    self.assertEqual(bridge[-1],run[0])
+                    for (x,y),(u,v) in zip(bridge,bridge[1:]):
+                        for i in range(101):
+                            a,b=x+(u-x)*i/100,y+(v-y)*i/100
+                            self.assertFalse(147.0004<=a<=147.0006 and -34.9999<=b<=-34.9996)
+                end=run[-1]
+        body['plots'].append(plot(4,rectangle(147.00042,-34.9998,.0001,.0001)))
+        self.denied('INVALID_PLOTS',self.client._request,'plots',data=body)
+
     def test_plan(self):
         api = self.client
         self.denied("INVALID_PLAN", api.create, "Low", altitude_m=5)

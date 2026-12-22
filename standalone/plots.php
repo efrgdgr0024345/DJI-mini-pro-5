@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace StandaloneSurvey;
+require_once __DIR__.'/transit.php';
 
 use function SurveyPlanner\{check, project, spans, intersects};
 
@@ -91,5 +92,5 @@ function plotPreview(array $body): array
         }
         $result[] = ['number'=>$number,'classification'=>$name,'polygons'=>$parts,'routes'=>$routes];
     }
-    return ['plots'=>$result,'basemap'=>$map,'spacing'=>$spacing,'flight_ready'=>false];
+    return ['plots'=>(new TransitPlanner($result))->connect($result),'basemap'=>$map,'spacing'=>$spacing,'flight_ready'=>false];
 }
