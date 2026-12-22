@@ -31,7 +31,7 @@ def mock_release(home, version, broken=False):
     if (str_contains($url,'/actions/')) return file_get_contents("$mock/runs");
     if (str_contains($url,'/release.json')) return file_get_contents("$mock/record");
     return file_get_contents("$mock/release.zip");""")
-    source = seal(source.replace("define('DESK_VERSION','2.0.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
+    source = seal(source.replace("define('DESK_VERSION','2.1.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
     sha = hashlib.sha256(version.encode()).hexdigest()[:40]
     entries = checkout()
     entries['loader.php'] = source.encode()
@@ -54,6 +54,43 @@ def denied(function, code):
         assert error.code == code, error.code
     else:
         raise AssertionError('Expected ' + code)
+
+
+def check_plots(page, url, pin):
+    geometry=json.loads((ROOT/'contracts/survey.json').read_text())['geometry']
+    body=dict(version=1,basemap='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+              plots=[dict(number=8,classification='Class A Forest',geometry=geometry),
+                     dict(number=12,geometry=dict(type='Polygon',coordinates=[
+                         [[147.004,-35],[147.0045,-35],[147.0045,-34.999],[147.004,-34.999],[147.004,-35]]]))])
+    page.route('https://server.arcgisonline.com/**',lambda route:route.abort())
+    page.evaluate("""([url,body])=>{
+        const form=document.createElement('form');
+        form.action=url+'?app=1&balma=receive'; form.method='post';
+        const field=document.createElement('input');
+        field.name='survey'; field.value=JSON.stringify(body);
+        form.append(field); document.body.append(form); form.submit();
+    }""",[url,body])
+    page.wait_for_url('**/loader.php?app=1&balma=1')
+    page.fill('[name=pin]',pin)
+    page.get_by_role('button',name='Sign in').click()
+    expect(page.locator('#status')).to_contain_text('2 of 2 plots')
+    for count in [2,1]:
+        if count==1:
+            page.get_by_role('button',name='Plot 8').click()
+            page.fill('#spacing','8')
+            page.get_by_text('Replan').click()
+            expect(page.locator('#status')).to_contain_text('8 m spacing')
+        with page.expect_download() as event:
+            page.locator('#export').click()
+        xml=Path(event.value.path()).read_text()
+        assert page.evaluate("""([file,count])=>{
+            const doc=new DOMParser().parseFromString(file,'application/xml');
+            const folders=[...doc.querySelectorAll('Folder')];
+            return !doc.querySelector('parsererror') && folders.length===count &&
+                folders.every(f=>f.querySelector('LineString')) && !!doc.querySelector('innerBoundaryIs');
+        }""",[xml,count])
+    page.goto(url)
+    page.get_by_text('Sign out').click()
 
 
 def test_site(home, url, live):
@@ -123,7 +160,7 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
-            mock_release(home,'2.0.1',broken=True)
+            mock_release(home,'2.1.1',broken=True)
             runs = (home/'runs').read_text()
             for wrong in (runs.replace('success','failure'),runs.replace('1503401948','123')):
                 (home/'runs').write_text(wrong)
@@ -142,14 +179,14 @@ def test_site(home, url, live):
             log = Path(diagnostic.value.path()).read_text()
             assert 'INSTALL_RUNTIMEEXCEPTION' in log and pin not in log and token not in log
             assert client.load(pid)['state']=='published'
-            mock_release(home,'2.0.1')
+            mock_release(home,'2.1.1')
             click('Check GitHub')
             expect(page.locator('details').first).to_contain_text('loader.php')
             click('Update')
-            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.0.1').hexdigest()[:10])
+            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.1.1').hexdigest()[:10])
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 2.0.0')
+            expect(page.locator('body')).to_contain_text('Loader 2.1.0')
             assert client.load(pid)['state']=='published'
             active = next(home.glob('*/active.json'))
             folder = active.parent/'releases'/json.loads(active.read_text())['active']
@@ -183,6 +220,7 @@ def test_site(home, url, live):
         """,url,pid],input=api_pin+'\n',text=True,check=True)
         click('Sign out')
         expect(page.locator('h1')).to_have_text('Sign in')
+        check_plots(page,url,pin)
         page.fill('[name=pin]',pin)
         click('Sign in')
         expect(page.get_by_text('Open Survey Desk',exact=True)).to_be_visible()
@@ -201,7 +239,7 @@ def main():
         home = Path(tmp)
         web = home/'public'
         web.mkdir()
-        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.0.0')
+        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.1.0')
         (web/'loader.php').write_text(source)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))

@@ -45,3 +45,7 @@ Append date, owner, commit or PR, test command, environment, result, limitations
 ## Loader 2.0
 
 Signed project inventory, SHA-512 self-check, main workflow gate and independent laptop verification. Tested simulated failed checks, wrong repository, bad signature, corrupted archive, unexpected code and project-preserving repair. Hosting and physical hardware remain unverified. See [installation and key rotation](standalone/README.md#signed-releases-and-laptop-checks).
+
+## BALMA handoff · Survey Desk 2.1
+
+Added an authenticated plot preview API and map with KML export. Cross-site browser testing used synthetic polygons and fixture imagery, including a hole, disconnected components, desktop and mobile widths, owner login and an existing session. Live host installation, external imagery and field checks remain outstanding.

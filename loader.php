@@ -73,8 +73,8 @@ if (!function_exists('deskRecord')) {
 }
 
 if (!defined('DESK_SEAL')) {
-    define('DESK_SEAL','19fe2f30bc625c57bc733306b2a7fec0539a491e5c51fcf06c8784f6c2fd8987b46c4836f75a1bb80d9ac186539dbd8c85d4bb844181b7361792c746782ec78b');
-    define('DESK_PUBLIC','yhfaGD0IlGXEdJNJXQ2pjtZiP4ZNeem/zRIJra7o11U=');
+    define('DESK_SEAL','1ef6c21188ff48ef6e28e6b0f3b7cb22e9430636034fe78f3f6d545c32aa2419d0a2e45541b97456dbb56af09790cc6d2dbf1991cf6ee96b1b9a4880ccb0d093');
+    define('DESK_PUBLIC','V3A/VIAHoeSCKBytIJzGlBBAqFtfDKqGRlObq7+A3s4=');
     function deskSealed(string $source): bool {
         $normal = str_replace("define('DESK_SEAL','".DESK_SEAL."');", "define('DESK_SEAL','');", $source, $count);
         return $count===1 && hash_equals(DESK_SEAL, hash('sha512',$normal));
@@ -181,7 +181,7 @@ if (!defined('DESK_HOME')) exit;
 if (!defined('DESK_RUNTIME')) {
 define('DESK_RUNTIME', true);
 define('DESK_REPO','efrgdgr0024345/DJI-mini-pro-5');
-define('DESK_VERSION','2.0.0');
+define('DESK_VERSION','2.1.0');
 define('DESK_MARK', <<<'MARK'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
@@ -357,7 +357,7 @@ function deskEscape(mixed $v): string {
 function deskAuthError(int $status, string $code, string $message): never {
     if (isset($_GET['api'])) deskSend(compact('code','message'),$status);
     $_SESSION['notice']=$message;
-    header('Location: loader.php',true,303);
+    header('Location: '.(($_POST['returnPlots']??'')==='1'?'loader.php?app=1&balma=1':'loader.php'),true,303);
     exit;
 }
 function deskSignin(string $pin, bool $admin, bool $setup): void {
@@ -432,6 +432,24 @@ if ($release) {
 }
 $nonce = base64_encode(random_bytes(18));
 header("Content-Security-Policy: default-src 'none'; manifest-src 'self'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+// A cross-site POST must not open or replace a Strict session. Bridge only
+// inert input into this tab, then authenticate and call the same-origin API.
+if (($_GET['balma']??'')==='receive' && $_SERVER['REQUEST_METHOD']==='POST') {
+    $input = $_POST['survey']??null;
+    if (!is_string($input) || !$input || strlen($input)>1048576) {
+        http_response_code(400);
+        exit('No valid BALMA survey. Return to BALMA and send up to 1 MB.');
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><title>Opening Survey Desk</title><p>Opening Survey Desk…</p><script nonce="'.$nonce.'">
+    try {
+        sessionStorage.setItem("balma.plan",JSON.stringify({time:Date.now(),data:'.
+        json_encode($input,JSON_HEX_TAG|JSON_THROW_ON_ERROR).'}));
+        location.replace("loader.php?app=1&balma=1");
+    } catch { document.querySelector("p").textContent="Allow tab storage and retry from BALMA."; }
+    </script>';
+    exit;
+}
 if (!function_exists('session_start')) deskStop(500,'SESSION_EXTENSION','Enable PHP sessions.',__LINE__);
 if (session_status()===PHP_SESSION_ACTIVE) {
     // Some cPanel configurations auto-start the host session before the script runs.
@@ -490,6 +508,11 @@ if ($api) {
     exit;
 }
 if ($admin && $release && isset($_GET['app'])) {
+    if (($_GET['balma']??'')==='1') {
+        header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self' https://server.arcgisonline.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+        require $release.'/standalone/plot-view.php';
+        exit;
+    }
     require $release.'/standalone/app.php';
     exit;
 }
@@ -581,8 +604,12 @@ if ($post) {
         deskRecord($step.'_'.strtoupper(get_class($err)), $err->getLine(),$err->getFile());
         $notice=$err instanceof RuntimeException ? $err->getMessage() : 'Operation failed. Check PHP extensions, release compatibility and disk space.';
     }
+    if ($admin && ($release || isset($next)) && ($_POST['returnPlots']??'')==='1') {
+        header('Location: loader.php?app=1&balma=1',true,303);
+        exit;
+    }
     $_SESSION['notice']=$notice;
-    header('Location: loader.php',true,303);
+    header('Location: '.(($_POST['returnPlots']??'')==='1'?'loader.php?app=1&balma=1':'loader.php'),true,303);
     exit;
 }
 $check=$_SESSION['check']??null;
@@ -620,6 +647,7 @@ output{display:block;font-weight:bold;margin:12px 0}a{color:#006455}progress{acc
 <h1><?= $setup?'Set your PIN':'Sign in' ?></h1>
 <?php if ($setup): ?><p>Choose 6–12 digits. The installer will download the public project from GitHub and verify its files.</p><?php endif ?>
 <?= deskForm($setup?'setup':'login',$setup?'Save PIN and install':'Sign in',
+    (($_GET['balma']??'')==='1'?'<input type="hidden" name="returnPlots" value="1">':'').
     '<label>PIN<input type="password" inputmode="numeric" name="pin" required pattern="[0-9]{6,12}" autocomplete="'.($setup?'new-password':'current-password').'"></label>'.
     ($setup?'<label>Confirm PIN<input type="password" inputmode="numeric" name="confirm" required autocomplete="new-password"></label>':'')) ?>
 </section>

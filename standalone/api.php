@@ -148,13 +148,13 @@ function serve(string $dataDir): never
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
     $action = $_GET['action'] ?? '';
-    $write = in_array($action,['create','upload','approve'],true);
+    $write = in_array($action,['create','upload','approve','plots'],true);
     if (!$write && !in_array($action,['list','load','image','published','download'],true)) {
         reject('UNKNOWN_ACTION',404);
     }
     if ($_SERVER['REQUEST_METHOD']!==($write ? 'POST' : 'GET')) reject('METHOD_NOT_ALLOWED',405);
     if ($write) {
-        $limit = $action==='upload' ? 6000000 : 131072;
+        $limit = $action==='upload' ? 6000000 : ($action==='plots' ? 1100000 : 131072);
         $raw = file_get_contents('php://input',false,null,0,$limit+1);
         if (strlen($raw)>$limit) reject('TOO_LARGE',413);
         $body = json_decode($raw,true,32);
@@ -162,6 +162,14 @@ function serve(string $dataDir): never
         if (!is_array($body) || array_is_list($body)) reject('INVALID_JSON',400);
     }
 
+    if ($action==='plots') {
+        require_once __DIR__.'/plots.php';
+        try {
+            emit(plotPreview($body));
+        } catch (\InvalidArgumentException $error) {
+            reject('INVALID_PLOTS',422,$error->getMessage());
+        }
+    }
     $root = $dataDir;
     if (!is_dir($root) || is_link($root)) reject('STORAGE_FAILED',500);
     $lock = fopen("$root/projects.lock",'c');
