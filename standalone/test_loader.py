@@ -29,13 +29,18 @@ def mock_release(home, version, broken=False):
     source = source.replace("    $ch = curl_init($url);", """    $mock = dirname(DESK_HOME);
     if (str_contains($url,'/commits/')) return file_get_contents("$mock/commit");
     if (str_contains($url,'/actions/')) return file_get_contents("$mock/runs");
-    if (str_contains($url,'/release.json')) return file_get_contents("$mock/record");
+    if (str_contains($url,'/git/ref/')) return json_encode(['object'=>['type'=>'tag','sha'=>str_repeat('a',40)]]);
+    if (str_contains($url,'/git/tags/')) {
+        $sha=json_decode(file_get_contents("$mock/commit"),true)['sha'];
+        return json_encode(['tag'=>'survey-'.$sha,'object'=>['type'=>'commit','sha'=>$sha],'message'=>file_get_contents("$mock/record")]);
+    }
     return file_get_contents("$mock/release.zip");""")
-    source = seal(source.replace("define('DESK_VERSION','2.4.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
+    source = seal(source,TEST_KEY)
     sha = hashlib.sha256(version.encode()).hexdigest()[:40]
     entries = checkout()
     entries['loader.php'] = source.encode()
-    (home/'record').write_text(manifest(entries,TEST_KEY))
+    entries['README.md'] += version.encode()
+    (home/'record').write_text(manifest(entries,TEST_KEY,sha))
     with zipfile.ZipFile(home/'release.zip','w') as z:
         for name, content in entries.items():
             z.writestr(f'DJI-mini-pro-5-{sha}/{name}',b'corrupt' if broken and name=='planner/plan.php' else content)
@@ -158,8 +163,8 @@ def test_site(home, url, live):
         assert not (home/'escaped.php').exists()
         assert list((home/'public').iterdir()) == [home/'public'/'loader.php']
         owner = page.context.request
-        manifest = owner.get(url+'?manifest=1').json()
-        for asset in manifest['icons'] + [{'src':'loader.php?icon=180.png','sizes':'180x180'}]:
+        web_manifest = owner.get(url+'?manifest=1').json()
+        for asset in web_manifest['icons'] + [{'src':'loader.php?icon=180.png','sizes':'180x180'}]:
             png = owner.get(url.split('?')[0]+'?'+asset['src'].split('?')[1]).body()
             assert png[:8] == b'\x89PNG\r\n\x1a\n'
             assert int.from_bytes(png[16:20], 'big') == int(asset['sizes'].split('x')[0])
@@ -206,6 +211,8 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
+            previous = (home/'record').read_text()
+            original = (home/'public/loader.php').read_bytes()
             mock_release(home,'2.4.1',broken=True)
             runs = (home/'runs').read_text()
             for wrong in (runs.replace('success','failure'),runs.replace('1503401948','123')):
@@ -214,6 +221,12 @@ def test_site(home, url, live):
                 expect(page.locator('.notice')).to_contain_text('have not passed')
             (home/'runs').write_text(runs)
             record = (home/'record').read_text()
+            (home/'record').write_text(previous)
+            click('Update')
+            expect(page.locator('.notice')).to_contain_text('Wrong project')
+            (home/'record').write_text(manifest(checkout(),Ed25519PrivateKey.generate(),json.loads((home/'commit').read_text())['sha']))
+            click('Update')
+            expect(page.locator('.notice')).to_contain_text('Verification failed')
             (home/'record').write_text(record.replace('"signature": "', '"signature": "XX'))
             click('Update')
             expect(page.locator('.notice')).to_contain_text('Verification failed')
@@ -227,12 +240,13 @@ def test_site(home, url, live):
             assert client.load(pid)['state']=='published'
             mock_release(home,'2.4.1')
             click('Check GitHub')
-            expect(page.locator('details').first).to_contain_text('loader.php')
+            expect(page.locator('details').first).to_contain_text('README.md')
             click('Update')
             expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.4.1').hexdigest()[:10])
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 2.4.0')
+            expect(page.locator('body')).to_contain_text('Loader 3.0.0')
+            assert (home/'public/loader.php').read_bytes()==original
             assert client.load(pid)['state']=='published'
             active = next(home.glob('*/active.json'))
             folder = active.parent/'releases'/json.loads(active.read_text())['active']

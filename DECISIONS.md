@@ -35,3 +35,7 @@ Vegetation outlines describe survey targets. Transit legs may cross their outer 
 ### Native waypoint review format
 
 Reviewed a private exported KMZ locally. Keep the source archive, waypoint coordinates and controller thumbnails out of the repository. Use the inner two-member KMZ layout and takeoff-relative WPML height reference. Derive headings from the route, keep every leg airborne at one entered height and request straight legs with stops to avoid deliberately smoothing across boundaries. Use a nadir gimbal target for mapping. No shutter actions were present in the reference. The sample's varying heights and headings are site-specific. Firmware interpretation, first climb and actual terrain clearance require independent pilot verification.
+
+### Persistent Survey Desk signing identity
+
+Version 3 fixes the loader and Ed25519 public key across ordinary application releases. Move the signed inventory out of the source commit and into an annotated tag so the exact tested commit can be signed after main checks pass. Tags are untrusted transport. Verify the signed revision, inventory and public loader digest on installation and rollback. Discarded 2.x private keys cannot authorize migration. Require one independently authenticated bootstrap replacement. Keep private material out of the repository.

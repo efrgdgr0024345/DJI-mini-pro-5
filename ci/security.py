@@ -16,8 +16,6 @@ for path, findings in report['results'].items():
             continue
         if path == 'contracts/expected.json' and finding['type']=='Hex High Entropy String':
             continue
-        if path == 'release.json' and finding['type']=='Base64 High Entropy String':
-            continue
         raise SystemExit(f"Review potential credential in {path} at line {finding['line_number']}")
 
 for name in subprocess.check_output(['git','ls-files','*.php'],text=True).splitlines():

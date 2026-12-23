@@ -73,21 +73,25 @@ if (!function_exists('deskRecord')) {
 }
 
 if (!defined('DESK_SEAL')) {
-    define('DESK_SEAL','fe8db62b9bd3f76e9dbac1dba782f7bf5e7f395c739f30bd3c21c4a89f1cf466645d76bbdcb7964b5dcafae9a21433a73cb09d8fac73b4a7ed365f0119c89834');
-    define('DESK_PUBLIC','xoigDBIJ9AJu1Bfba6zJKiYrqzbtQ5OJqMrGWt6qVeM=');
+    define('DESK_SEAL','e49c657854e5870de711a5d5e54ac4ed4cc19bd79946784abc600c7030fd9ed0be06c8e6149cf489212153e1fca27c6f5843c71c492f43abd63a35e722633ae4');
+    define('DESK_PUBLIC','RI3rW8VUkEC/YA3AQOzy6i9nLg1SL1CZQj740bvNr6I=');
     function deskSealed(string $source): bool {
         $normal = str_replace("define('DESK_SEAL','".DESK_SEAL."');", "define('DESK_SEAL','');", $source, $count);
         return $count===1 && hash_equals(DESK_SEAL, hash('sha512',$normal));
     }
-    function deskSigned(array $record): array {
+    function deskSigned(array $record, string $revision): array {
         $body = base64_decode($record['message']??'',true);
         $sig = base64_decode($record['signature']??'',true);
         if (!$body || strlen((string)$sig)!==64 ||
             !sodium_crypto_sign_verify_detached($sig,$body,base64_decode(DESK_PUBLIC,true))) {
-            throw new RuntimeException('Verification failed. Use the matching official loader.php for this release.');
+            throw new RuntimeException('Verification failed. Release signature rejected. Keep your trusted loader.');
         }
         $data = json_decode($body,true,32,JSON_THROW_ON_ERROR);
-        if (($data['project']??null)!=='263261716/1503401948/main' || !isset($data['files']['loader.php'])) {
+        if (($data['project']??null)!=='263261716/1503401948/main' ||
+            !preg_match('/^[a-f0-9]{40}$/D',$revision) || ($data['revision']??null)!==$revision ||
+            ($data['files']['loader.php']??null)!==hash_file('sha512',__FILE__) ||
+            !isset($data['other']['.github/workflows/synthetic.yml']) ||
+            ($data['workflow']??null)!==$data['other']['.github/workflows/synthetic.yml']) {
             throw new RuntimeException('Wrong project or incomplete manifest.');
         }
         return $data;
@@ -96,7 +100,7 @@ if (!defined('DESK_SEAL')) {
         if (is_link($path) || !is_file("$path/.manifest") || is_link("$path/.manifest")) {
             throw new RuntimeException('Missing release manifest.');
         }
-        $data = deskSigned(json_decode(file_get_contents("$path/.manifest"),true,32,JSON_THROW_ON_ERROR));
+        $data = deskSigned(json_decode(file_get_contents("$path/.manifest"),true,32,JSON_THROW_ON_ERROR),substr(basename($path),0,40));
         $missing = $data['files'];
         $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path,FilesystemIterator::SKIP_DOTS),
             RecursiveIteratorIterator::SELF_FIRST);
@@ -181,7 +185,7 @@ if (!defined('DESK_HOME')) exit;
 if (!defined('DESK_RUNTIME')) {
 define('DESK_RUNTIME', true);
 define('DESK_REPO','efrgdgr0024345/DJI-mini-pro-5');
-define('DESK_VERSION','2.4.0');
+define('DESK_VERSION','3.0.0');
 define('DESK_MARK', <<<'MARK'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
@@ -252,6 +256,9 @@ function deskGit(string $url, int $limit): string {
     ]);
     $ok = curl_exec($ch);
     $code = curl_getinfo($ch,CURLINFO_HTTP_CODE);
+    if ($code===404 && str_contains($url,'/git/ref/tags/')) {
+        throw new RuntimeException('This revision has no signed release yet. Keep your current installation and retry later.');
+    }
     if (!$ok || $code!==200) deskRecord('GITHUB_HTTP_'.$code.'_CURL_'.curl_errno($ch),__LINE__);
     deskCheck($ok && $code === 200, "GitHub download failed (HTTP $code). Check connectivity or rate limits.");
     return $data;
@@ -270,8 +277,16 @@ function deskRemote(): array {
         ($run['workflow_id']??0)===460544738 && ($run['head_branch']??'')==='main' && ($run['event']??'')==='push' &&
         ($run['head_sha']??'')===$sha && ($run['conclusion']??'')==='success',
         'GitHub checks for this revision have not passed. Retry after the main workflow succeeds.');
-    $record = json_decode(deskGit("https://raw.githubusercontent.com/".DESK_REPO."/$sha/release.json",500000),true,32,JSON_THROW_ON_ERROR);
-    $data = deskSigned($record);
+    // The annotated tag is untrusted transport. Verify the signed revision independently.
+    $tag = 'survey-'.$sha;
+    $ref = json_decode(deskGit($base.'/git/ref/tags/'.$tag,50000),true,32,JSON_THROW_ON_ERROR);
+    $oid = $ref['object']['sha']??'';
+    deskCheck(($ref['object']['type']??'')==='tag' && preg_match('/^[a-f0-9]{40}$/D',$oid),'Invalid release reference.');
+    $object = json_decode(deskGit($base.'/git/tags/'.$oid,500000),true,32,JSON_THROW_ON_ERROR);
+    deskCheck(($object['tag']??'')===$tag && ($object['object']['type']??'')==='commit' &&
+        ($object['object']['sha']??'')===$sha,'Wrong release revision.');
+    $record = json_decode($object['message'],true,32,JSON_THROW_ON_ERROR);
+    $data = deskSigned($record,$sha);
     $files = $data['files'];
     foreach ($files as $file=>$digest) deskCheck(deskTracked($file) && preg_match('/^[a-f0-9]{128}$/D',$digest),'Invalid release path or digest.');
     deskCheck(!array_diff(DESK_REQUIRED,array_keys($files)), 'Incomplete release.');
