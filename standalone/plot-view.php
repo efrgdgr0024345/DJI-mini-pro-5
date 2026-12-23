@@ -26,7 +26,7 @@ button{cursor:pointer;font-weight:650}button:hover{background:#ecf6eb}button:dis
 canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 .controls{position:absolute;top:14px;left:14px;gap:5px}.controls button{padding:7px 13px}
 .credit,.legend{position:absolute;background:#102e30ed;color:white;padding:5px 10px;font-size:12px;pointer-events:none}
-.credit{right:0;bottom:0}.legend strong{color:#50ccff}.legend em{font-style:normal;color:#ff7859}.legend{bottom:28px;max-width:94%;left:14px;border-radius:6px}.legend b{color:#ffdd67}.legend i{color:#83ffc6;font-style:normal}
+.credit{right:0;bottom:0}.legend strong{color:#55baff}.legend em{font-style:normal;color:#ff7859}.legend{bottom:28px;max-width:94%;left:14px;border-radius:6px}.legend b{color:#ffdd67}.legend i{color:#83ffc6;font-style:normal}
 aside{padding:18px;display:flex;flex-direction:column;gap:14px;max-height:min(820px,max(65vh,480px))}
 form{justify-content:space-between}input{width:78px;padding:8px}form button{padding:8px 12px}
 #plots{overflow:auto;min-height:85px}#plots button{display:block;text-align:left;width:100%;margin-bottom:6px}
@@ -37,7 +37,12 @@ form{justify-content:space-between}input{width:78px;padding:8px}form button{padd
 .flight{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:white;border:1px solid #d4e0d8;border-radius:12px;margin-bottom:16px}
 .flight label{display:flex;gap:8px;align-items:center;font-size:14px}.flight input{width:85px}
 #launch[aria-pressed=true]{background:#ffe6b8}#missionStatus{flex-basis:100%;font-size:13px;color:#435f58}
-.legend u{color:#ffb34c;text-decoration:none}#map.picking{cursor:crosshair}
+.dot{display:inline-block;width:9px;height:9px;vertical-align:middle;border-radius:50%;background:#0064ee;border:1px solid white}
+.photos{padding:10px 12px;background:#eef6ff;border-radius:9px;color:#143e68}
+.photos label{display:flex;gap:6px;align-items:center;font-weight:650;cursor:pointer}
+.photos input{width:auto;accent-color:#0064ee;margin:0}
+.photos p{font-size:12px;margin-top:4px}
+aside{overflow:auto}#map.picking{cursor:crosshair}
 </style></head>
 <body>
 <header><div><b><img width="36" height="36" src="loader.php?icon=mark" alt="">Survey Desk</b><a href="loader.php?app=1">Survey planner</a></div></header>
@@ -55,11 +60,13 @@ form{justify-content:space-between}input{width:78px;padding:8px}form button{padd
 <div class="map">
 <canvas id="map" aria-label="Map of imported vegetation and survey routes"></canvas>
 <div class="controls"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit">Fit plots</button></div>
-<div class="legend"><i>▰ Vegetation</i> &nbsp; <b>━ Survey</b> &nbsp; <strong>┄ Transit</strong> &nbsp; <u>━ Launch / return</u> &nbsp; ● Start &nbsp; <em>● Last pass</em></div>
+<div class="legend"><i>▰ Vegetation</i> &nbsp; <b>━ Survey</b> &nbsp; <strong>━ Transit &amp; return</strong> &nbsp; <span class="dot"></span> Planned photo &nbsp; ● Start &nbsp; <em>● Last pass</em></div>
 <div class="credit">Esri World Imagery · Esri, Maxar, Earthstar Geographics</div>
 </div>
 <aside><h2>Route spacing</h2>
 <form id="options"><label><input id="spacing" type="number" min="3" max="100" value="12" required> metres</label><button>Replan</button></form>
+<div class="photos"><label><input type="checkbox" id="showPhotos" checked> <span id="photoCount"></span> planned photos</label>
+<p>Every 8 m on survey passes · 2 s at 4 m/s. Preview only. KMZ does not trigger photos.</p></div>
 <h2>Plots</h2><div id="plots"></div></aside>
 </div>
 <p id="tiles" role="status"></p>
