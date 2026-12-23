@@ -32,6 +32,27 @@ function lengthMetres(points) {
   },0);
 }
 
+// The planner stores survey sweeps in pairs. Odd-to-even connectors are
+// turns, not photo runs. Centre the nominal 2 s cadence on each sweep.
+const photoStep = 4 * 2; // metres at the review KMZ's 4 m/s waypoint speed
+function photoPoints(routes) {
+  const photos = [];
+  for (const line of routes) {
+    for (let i=1; i<line.length; i+=2) {
+      const a=line[i-1], b=line[i];
+      const length=lengthMetres([a,b]);
+      if (!length) continue;
+      const count=Math.ceil(length/photoStep);
+      const first=(length-(count-1)*photoStep)/2;
+      for (let j=0;j<count;j++) {
+        const t=(first+j*photoStep)/length;
+        photos.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+      }
+    }
+  }
+  return photos;
+}
+
 function fit() {
   if (!plan) return;
   const points = visible().flatMap(p => p.polygons.flatMap(poly => poly[0].map(world)));
@@ -124,13 +145,13 @@ function draw() {
     ctx.strokeStyle='#122e32';
     ctx.lineWidth=transit?5:4;
     ctx.stroke();
-    ctx.setLineDash(transit?[7,4]:[]);
-    ctx.strokeStyle=kind==='home'?'#ffb34c':transit?'#50ccff':'#ffdd67';
+
+    ctx.strokeStyle=transit?'#339bff':'#ffdd67';
     ctx.lineWidth=transit?3:2;
     ctx.stroke();
-    ctx.setLineDash([]);
+
     for (let i=1;i<points.length;i++) {
-      if (transit || i%2===1) arrow(points[i-1],points[i]);
+      if (transit || (!el('showPhotos').checked && i%2===1)) arrow(points[i-1],points[i]);
     }
   }
   function marker(point,colour) {
@@ -164,6 +185,23 @@ function draw() {
       ctx.fillText(label,x,y-12);
     }
   }
+  if (el('showPhotos').checked) {
+    const stepPixels=photoStep*size/(40075200*Math.cos(visible()[0].routes[0][0][1]*Math.PI/180));
+    const r=Math.max(1.3,Math.min(4,stepPixels*.23));
+    ctx.fillStyle='#0064ee';
+    ctx.strokeStyle='white';
+    ctx.lineWidth=Math.min(1.4,r*.4);
+    for (const plot of visible()) {
+      for (const point of plot.photos) {
+        const [x,y]=pixel(point);
+        if (x<-5 || y<-5 || x>width+5 || y>height+5) continue;
+        ctx.beginPath();
+        ctx.arc(x,y,r,0,2*Math.PI);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
 }
 let frame;
 function schedule() {
@@ -176,6 +214,7 @@ function select(index) {
   el('export').textContent = index<0 ? 'Export all plots · KML ↓' : 'Export plot '+plan.plots[index].number+' · KML ↓';
   const ordered=legs();
   const distance=kind=>ordered.filter(l=>l.kind===kind).reduce((d,l)=>d+lengthMetres(l.points),0);
+  el('photoCount').textContent=visible().reduce((n,p)=>n+p.photos.length,0).toLocaleString('en-US');
   const survey=distance('track'), transit=distance('transit')+distance('home');
   el('status').textContent = visible().length+' of '+plan.plots.length+' plots  ·  '+
     Math.round(survey)+' m survey  ·  '+Math.round(transit)+' m transit  ·  '+
@@ -199,6 +238,7 @@ async function replan() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Sign in and try again.');
     plan=data;
+    for (const p of plan.plots) p.photos=photoPoints(p.routes);
     el('launch').textContent=plan.launch?'Move launch':'Set launch on map';
     el('highest').value='';
     ready=true;
@@ -210,7 +250,7 @@ async function replan() {
       const button=document.createElement('button');
       button.textContent=p?'Plot '+p.number+'  ·  stop '+i:'All plots';
       const info=document.createElement('span');
-      info.textContent=p?p.classification+' · '+p.routes.length+' segments':'Show the entire assessment';
+      info.textContent=p?p.classification+' · '+p.photos.length+' photos':'Show the entire assessment';
       button.append(info);
       button.onclick=()=>select(i-1);
       el('plots').append(button);
@@ -314,14 +354,19 @@ function download() {
   const folders = visible().map(p=>{
     const polygons=p.polygons.map(([outer,...holes])=>'<Polygon><outerBoundaryIs>'+ring(outer)+'</outerBoundaryIs>'+
       holes.map(h=>'<innerBoundaryIs>'+ring(h)+'</innerBoundaryIs>').join('')+'</Polygon>').join('');
-    const tracks=byPlot.get(p).join('');
+    const photos=el('showPhotos').checked ? '<Placemark><name>Planned photos · plot '+p.number+
+      '</name><styleUrl>#photo</styleUrl><MultiGeometry>'+p.photos.map(point=>
+        '<Point><altitudeMode>relativeToGround</altitudeMode><coordinates>'+coords([point],height)+
+        '</coordinates></Point>').join('')+'</MultiGeometry></Placemark>' : '';
+    const tracks=byPlot.get(p).join('')+photos;
     return '<Folder><name>Plot '+p.number+'</name><Placemark><name>Vegetation '+p.number+'</name><styleUrl>#area</styleUrl><MultiGeometry>'+
       polygons+'</MultiGeometry></Placemark>'+tracks+'</Folder>';
   });
   const xml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+
     '<name>BALMA · '+plan.spacing+' m survey preview</name><description>Illustrative height above terrain. KMZ uses takeoff-relative height. No camera triggers.</description>'+
-    '<Style id="home"><LineStyle><color>ff4cb3ff</color><width>4</width></LineStyle></Style>'+
-    '<Style id="transit"><LineStyle><color>ffffcc50</color><width>4</width></LineStyle></Style>'+
+    '<Style id="photo"><IconStyle><color>ffee6400</color><scale>0.4</scale></IconStyle><LabelStyle><scale>0</scale></LabelStyle></Style>'+
+    '<Style id="home"><LineStyle><color>ffff9b33</color><width>4</width></LineStyle></Style>'+
+    '<Style id="transit"><LineStyle><color>ffff9b33</color><width>4</width></LineStyle></Style>'+
     '<Style id="track"><LineStyle><color>ff67ddff</color><width>3</width></LineStyle></Style>'+
     '<Style id="area"><LineStyle><color>ffc6ff83</color><width>2</width></LineStyle><PolyStyle><color>5570ab16</color></PolyStyle></Style>'+
     '<Placemark><name>Continuous route</name><visibility>0</visibility>'+track(path)+'</Placemark>'+
@@ -329,6 +374,7 @@ function download() {
   saveBlob(new Blob([xml],{type:'application/vnd.google-earth.kml+xml'}),
     'BALMA-'+(selected<0?'all-plots':'plot-'+visible()[0].number)+'.kml');
 }
+el('showPhotos').onchange=draw;
 el('export').onclick=download;
 el('options').onsubmit=e=>{e.preventDefault();replan();};
 el('fit').onclick=fit;

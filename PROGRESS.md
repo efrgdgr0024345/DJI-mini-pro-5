@@ -57,3 +57,7 @@ Connected the BALMA survey runs and plots in the authenticated preview and KML. 
 ## Survey Desk 2.3 · Native waypoint review
 
 Added an owner-only KMZ review export, planned launch and return legs and elevated KML visualisation. Compared a generated synthetic mission against the local reference without copying identifiers or locations. Tests cover positive height, entered margin, launch, route order, XML structure, ZIP members and matching browser preview coordinates. No aircraft, DJI Fly import or live host was tested.
+
+### Survey Desk 2.4.0
+
+The BALMA map shows solid blue travel legs and optional blue photo markers on yellow survey passes. Replanning and plot selection update the estimate and KML preview. Each pass uses a centred 8 m interval. Camera triggering and physical aircraft validation remain outstanding.

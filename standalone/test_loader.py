@@ -31,7 +31,7 @@ def mock_release(home, version, broken=False):
     if (str_contains($url,'/actions/')) return file_get_contents("$mock/runs");
     if (str_contains($url,'/release.json')) return file_get_contents("$mock/record");
     return file_get_contents("$mock/release.zip");""")
-    source = seal(source.replace("define('DESK_VERSION','2.3.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
+    source = seal(source.replace("define('DESK_VERSION','2.4.0')",f"define('DESK_VERSION','{version}')"),TEST_KEY)
     sha = hashlib.sha256(version.encode()).hexdigest()[:40]
     entries = checkout()
     entries['loader.php'] = source.encode()
@@ -74,6 +74,14 @@ def check_plots(page, url, pin):
     page.fill('[name=pin]',pin)
     page.get_by_role('button',name='Sign in').click()
     expect(page.locator('#status')).to_contain_text('2 of 2 plots')
+    expect(page.locator('#showPhotos')).to_be_checked()
+    assert page.evaluate("""()=>{
+        const x=20/111320;
+        const samples=photoPoints([[[0,0],[x,0],[x,0.001],[0,0.001]],[[0,0],[2/111320,0]]]);
+        return samples.length===7 && samples.every(([lon,lat],i)=>
+            Math.abs(lon*111320-[2,10,18,18,10,2,1][i])<0.001 &&
+            lat===(i>=3 && i<6 ? 0.001 : 0));
+    }""")
     for count in [2,1]:
         if count==1:
             page.get_by_role('button',name='Plot 8').click()
@@ -83,6 +91,8 @@ def check_plots(page, url, pin):
         with page.expect_download() as event:
             page.locator('#export').click()
         xml=Path(event.value.path()).read_text()
+        assert xml.count('<Point>')==int(page.locator('#photoCount').inner_text().replace(',',''))>0
+        assert xml.count('<color>ffff9b33</color>')==2
         assert page.evaluate(r"""([file,count])=>{
             const doc=new DOMParser().parseFromString(file,'application/xml');
             const folders=[...doc.querySelectorAll('Folder')];
@@ -111,9 +121,11 @@ def check_plots(page, url, pin):
         page.locator('#mission').click()
     with zipfile.ZipFile(mission.value.path()) as z:
         route = z.read('wpmz/waylines.wpml').decode()
+    page.locator('#showPhotos').uncheck()
     with page.expect_download() as preview:
         page.locator('#export').click()
     kml=Path(preview.value.path()).read_text()
+    assert '<Point>' not in kml
     assert page.evaluate("""([wpml,kml])=>{
         const parse=text=>new DOMParser().parseFromString(text,'application/xml');
         const mission=parse(wpml), preview=parse(kml);
@@ -194,7 +206,7 @@ def test_site(home, url, live):
             assert 'projects/catalog.json' in z.namelist()
             assert not any('pin.json' in path or 'sessions/' in path for path in z.namelist())
         if not live:
-            mock_release(home,'2.3.1',broken=True)
+            mock_release(home,'2.4.1',broken=True)
             runs = (home/'runs').read_text()
             for wrong in (runs.replace('success','failure'),runs.replace('1503401948','123')):
                 (home/'runs').write_text(wrong)
@@ -213,14 +225,14 @@ def test_site(home, url, live):
             log = Path(diagnostic.value.path()).read_text()
             assert 'INSTALL_RUNTIMEEXCEPTION' in log and pin not in log and token not in log
             assert client.load(pid)['state']=='published'
-            mock_release(home,'2.3.1')
+            mock_release(home,'2.4.1')
             click('Check GitHub')
             expect(page.locator('details').first).to_contain_text('loader.php')
             click('Update')
-            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.3.1').hexdigest()[:10])
+            expect(page.locator('body')).to_contain_text('Installed '+hashlib.sha256(b'2.4.1').hexdigest()[:10])
             assert client.load(pid)['state']=='published'
             page.get_by_role('button',name='Roll back to').click()
-            expect(page.locator('body')).to_contain_text('Loader 2.3.0')
+            expect(page.locator('body')).to_contain_text('Loader 2.4.0')
             assert client.load(pid)['state']=='published'
             active = next(home.glob('*/active.json'))
             folder = active.parent/'releases'/json.loads(active.read_text())['active']
@@ -273,7 +285,7 @@ def main():
         home = Path(tmp)
         web = home/'public'
         web.mkdir()
-        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.3.0')
+        source = (ROOT/'loader.php').read_text() if live else mock_release(home,'2.4.0')
         (web/'loader.php').write_text(source)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
