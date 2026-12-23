@@ -23,7 +23,8 @@ jobs:
           echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - name: Release integrity and security checks
         run: |
-          python3 ci/release.py
+          python3 ci/release.py --candidate
+          python3 -m unittest ci.test_release
           python3 ci/security.py
           bandit -r -ll -q .
           python3 -m pip freeze | grep -Ei "^(cryptography|cffi|pycparser)==" > "$RUNNER_TEMP/release-deps.txt"

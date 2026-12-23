@@ -1,0 +1,29 @@
+name: Sign verified Survey Desk releases
+on:
+  workflow_run:
+    workflows: ['Synthetic survey']
+    types: [completed]
+    branches: [main]
+permissions: {}
+jobs:
+  publish:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.workflow_id == 460544738 && github.event.workflow_run.head_repository.id == 1503401948 && github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Sign only after the exact main revision passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SURVEY_SIGNING_KEY: ${{ secrets.SURVEY_SIGNING_KEY }}
+        run: |
+          if [ -z "$SURVEY_SIGNING_KEY" ]; then
+            echo "::notice::Offline signing required. No release published by this job."
+            exit 0
+          fi
+          /usr/bin/python3 -I ci/release.py --publish

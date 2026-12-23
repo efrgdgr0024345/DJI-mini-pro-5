@@ -61,3 +61,7 @@ Added an owner-only KMZ review export, planned launch and return legs and elevat
 ### Survey Desk 2.4.0
 
 The BALMA map shows solid blue travel legs and optional blue photo markers on yellow survey passes. Replanning and plot selection update the estimate and KML preview. Each pass uses a centred 8 m interval. Camera triggering and physical aircraft validation remain outstanding.
+
+### Survey Desk 3.0.0
+
+Replaced disposable signing with one pinned loader and post-check signatures for each main revision. The signing job needs a matching protected secret or a trusted maintainer must publish separately. Browser simulations cover same-loader update, wrong key, replay, corrupted archive, rollback and project retention. Existing 2.x installations need one trusted migration.
