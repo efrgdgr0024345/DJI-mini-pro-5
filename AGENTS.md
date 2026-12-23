@@ -1,5 +1,9 @@
 # Codex development instructions
 
+## Project hardware
+
+The owner uses a **DJI Mini 5 Pro** aircraft with a **DJI RC 2** remote controller. Use this pairing for flight planning, camera settings, mission exports and controller transfers unless the owner explicitly specifies different hardware. Use the model names here even though the repository slug is `DJI-mini-pro-5`. Distinguish simulated results from capabilities verified on the physical devices.
+
 When the owner starts implementation, the primary Codex session is the supervisor. Read [README](README.md), [progress](PROGRESS.md), [decisions](DECISIONS.md) and [acceptance issue #1](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues/1). The issue numbers identify acceptance checks, not a serial build order.
 
 ## Launch five parallel workstreams

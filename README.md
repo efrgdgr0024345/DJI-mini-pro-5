@@ -1,5 +1,9 @@
 # DJI Mini 5 Pro • BAL survey automation
 
+**Aircraft** · DJI Mini 5 Pro
+
+**Remote controller** · DJI RC 2
+
 **Local synthetic application.** Survey desk generates preview passes, simulates transfer and card insertion, builds local GDAL products and sends a resumable review bundle to a PHP test site. A local assessor can inspect the imagery and modeled surface before approving the layer. No generated file is flight-ready. Never copy a preview to a controller.
 
 [Progress and evidence](PROGRESS.md) · [Acceptance issue](https://github.com/efrgdgr0024345/DJI-mini-pro-5/issues/1) · [Design decisions](DECISIONS.md)
